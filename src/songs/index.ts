@@ -12,7 +12,14 @@ export interface BuiltInSong {
   title: string;
   composer: string;
   difficulty: 'beginner' | 'easy' | 'intermediate';
-  xml: string;
+  /** Inline MusicXML - for small, hand-authored songs. */
+  xml?: string;
+  /**
+   * Path (relative to the app base) to a bundled .mxl file - for larger,
+   * real-world public domain scores that are impractical to embed as a
+   * string. Fetched and extracted with JSZip on demand.
+   */
+  file?: string;
 }
 
 /**
@@ -493,6 +500,46 @@ const MINUET_IN_G: BuiltInSong = {
 };
 
 /**
+ * Greensleeves
+ * Traditional English folk melody (public domain, 16th century)
+ * Source: musetrainer/library (public domain MusicXML), bundled as a file
+ * since the full score is too large to embed as a string.
+ */
+const GREENSLEEVES: BuiltInSong = {
+  id: 'greensleeves',
+  title: 'Greensleeves',
+  composer: 'Traditional',
+  difficulty: 'easy',
+  file: 'scores/greensleeves.mxl',
+};
+
+/**
+ * Canon in D (easy arrangement)
+ * Johann Pachelbel (public domain)
+ * Source: musetrainer/library
+ */
+const CANON_IN_D: BuiltInSong = {
+  id: 'canon-in-d',
+  title: 'Canon in D (Easy)',
+  composer: 'Johann Pachelbel',
+  difficulty: 'easy',
+  file: 'scores/canon-in-d.mxl',
+};
+
+/**
+ * Fur Elise (beginner piano arrangement)
+ * Ludwig van Beethoven (public domain)
+ * Source: musetrainer/library
+ */
+const FUR_ELISE: BuiltInSong = {
+  id: 'fur-elise-easy',
+  title: 'Fur Elise (Beginner)',
+  composer: 'Ludwig van Beethoven',
+  difficulty: 'intermediate',
+  file: 'scores/fur-elise-easy.mxl',
+};
+
+/**
  * All available built-in songs
  */
 export const BUILT_IN_SONGS: BuiltInSong[] = [
@@ -501,6 +548,9 @@ export const BUILT_IN_SONGS: BuiltInSong[] = [
   ODE_TO_JOY,
   HAPPY_BIRTHDAY,
   MINUET_IN_G,
+  GREENSLEEVES,
+  CANON_IN_D,
+  FUR_ELISE,
 ];
 
 /**

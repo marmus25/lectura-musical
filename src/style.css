@@ -133,6 +133,39 @@ body {
   color: var(--text-muted);
 }
 
+.practice-stats {
+  display: flex;
+  gap: var(--space-sm);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.streak-badge:empty {
+  display: none;
+}
+
+.minutes-badge::before {
+  content: '\23F1\FE0E ';
+}
+
+.round-accuracy-badge {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--current);
+  background: rgba(201, 162, 39, 0.12);
+  border-radius: 12px;
+  padding: 2px var(--space-sm);
+}
+
+.round-accuracy-badge.miss {
+  color: #e07856;
+  background: rgba(224, 120, 86, 0.12);
+}
+
+.round-accuracy-badge[hidden] {
+  display: none;
+}
+
 /* ============================================
    SCORE CONTAINER - The Sheet Music
    ============================================ */
@@ -212,6 +245,30 @@ body {
 
 #countoff.visible {
   opacity: 1;
+}
+
+/* ============================================
+   LOOK-AHEAD (SILENT STUDY) BANNER
+   ============================================ */
+.look-ahead-banner {
+  width: fit-content;
+  margin: 0 auto var(--space-md);
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  background: rgba(139, 115, 85, 0.15);
+  border: 1px solid var(--accent);
+  border-radius: 20px;
+  padding: var(--space-xs) var(--space-md);
+}
+
+.look-ahead-banner[hidden] {
+  display: none;
+}
+
+.look-ahead-banner #lookAheadCount {
+  font-weight: 600;
+  color: var(--accent-light);
 }
 
 /* ============================================
@@ -410,6 +467,45 @@ body {
   color: var(--text);
   min-width: 70px;
   text-align: center;
+}
+
+/* Fullscreen Toggle Button */
+.fullscreen-btn {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 50%;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.fullscreen-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+.fullscreen-btn svg {
+  width: 20px;
+  height: 20px;
+}
+
+.fullscreen-btn .icon-compress {
+  display: none;
+}
+
+.fullscreen-btn.active .icon-expand {
+  display: none;
+}
+
+.fullscreen-btn.active .icon-compress {
+  display: block;
 }
 
 /* Options Button */
@@ -1278,6 +1374,41 @@ body.is-playing #controlBar:hover {
   border-radius: 50%;
   background: var(--accent-light);
   animation: sparkle 1.2s ease-in-out infinite;
+}
+
+.performance-results-title {
+  font-size: 2.5rem;
+  animation: none;
+  text-shadow: none;
+}
+
+.performance-accuracy {
+  font-family: var(--font-serif);
+  font-size: 1.5rem;
+  color: var(--accent-light);
+  margin-top: var(--space-md);
+}
+
+.performance-detail {
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  margin-top: var(--space-xs);
+}
+
+.performance-continue-btn {
+  margin-top: var(--space-lg);
+  padding: var(--space-sm) var(--space-lg);
+  font-size: 0.9rem;
+  font-family: var(--font-sans);
+  color: var(--text);
+  background: rgba(139, 115, 85, 0.15);
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.performance-continue-btn:hover {
+  background: rgba(139, 115, 85, 0.25);
 }
 
 @keyframes fadeIn {

@@ -17,6 +17,9 @@ import {
   increaseTempo,
   setBpm,
   getBpmMasteryRemaining,
+  recordPracticeTime,
+  getTotalMinutesPracticed,
+  getCurrentStreak,
 } from '../musicGenerator';
 
 describe('musicGenerator', () => {
@@ -46,12 +49,12 @@ describe('musicGenerator', () => {
       expect(getFullLevelString()).toBe('1d');
     });
 
-    it('should clamp level to valid range (1-23)', () => {
+    it('should clamp level to valid range (1-29)', () => {
       setLevel(0);
       expect(getLevel()).toBe(1);
 
-      setLevel(30);
-      expect(getLevel()).toBe(23);
+      setLevel(40);
+      expect(getLevel()).toBe(29);
     });
 
     it('should require 3 successful plays to advance sub-level', () => {
@@ -82,14 +85,14 @@ describe('musicGenerator', () => {
       expect(getSubLevel()).toBe(0);
     });
 
-    it('should not advance past level 20', () => {
-      setLevel(20);
+    it('should not advance past the level cap (29)', () => {
+      setLevel(29);
       setSubLevel(3);
-      // Complete sub-level 3 at level 20
+      // Complete sub-level 3 at the final level
       for (let rep = 0; rep < 3; rep++) {
         incrementLevel();
       }
-      expect(getLevel()).toBe(20);
+      expect(getLevel()).toBe(29);
     });
 
     it('should reset progress correctly', () => {
@@ -360,6 +363,88 @@ describe('musicGenerator', () => {
     });
   });
 
+  describe('Minor Key Levels (21+)', () => {
+    it('should use A minor at level 21 (relative of C major)', () => {
+      setLevel(21);
+      const result = generateMusicXML();
+      expect(result.keyName).toBe('A minor');
+      expect(result.xml).toContain('<fifths>0</fifths>');
+    });
+
+    it('should use E minor at level 22 (relative of G major)', () => {
+      setLevel(22);
+      const result = generateMusicXML();
+      expect(result.keyName).toBe('E minor');
+      expect(result.xml).toContain('<fifths>1</fifths>');
+    });
+
+    it('should use F minor at level 29 (relative of Ab major, last level)', () => {
+      setLevel(29);
+      const result = generateMusicXML();
+      expect(result.keyName).toBe('F minor');
+      expect(result.xml).toContain('<fifths>-4</fifths>');
+    });
+
+    it('should clamp to level 29 when jumping past the last minor key', () => {
+      setLevel(35);
+      expect(getLevel()).toBe(29);
+    });
+
+    it('should suggest a reasonable tempo (not runaway) for minor key levels', () => {
+      for (let level = 21; level <= 29; level++) {
+        const bpm = getSuggestedBpm(level);
+        expect(bpm).toBeGreaterThanOrEqual(40);
+        expect(bpm).toBeLessThanOrEqual(60);
+      }
+    });
+
+    it('should introduce 2/4 time at sub-level c/d of minor key levels', () => {
+      setLevel(21);
+      setSubLevel(3);
+      const result = generateMusicXML();
+      expect(result.timeSignature).toEqual({ beats: 2, beatType: 4 });
+    });
+  });
+
+  describe('Chords, Accidentals, and Extended Range (advanced levels)', () => {
+    it('should occasionally generate chord notes at level 3d', () => {
+      setLevel(3);
+      setSubLevel(3);
+      let foundChord = false;
+      for (let i = 0; i < 40 && !foundChord; i++) {
+        const result = generateMusicXML();
+        const allNotes = [...result.rightHandNotes, ...result.leftHandNotes];
+        foundChord = allNotes.some((n) => n.chordNotes && n.chordNotes.length > 0);
+      }
+      expect(foundChord).toBe(true);
+    });
+
+    it('should occasionally generate chromatic accidentals at level 7d (C major)', () => {
+      setLevel(7);
+      setSubLevel(3);
+      let foundAccidental = false;
+      for (let i = 0; i < 40 && !foundAccidental; i++) {
+        const result = generateMusicXML();
+        // C major's diatonic scale is all-natural, so any alter != 0 here
+        // can only come from the chromatic accidentalProbability injection.
+        foundAccidental = result.rightHandNotes.some((n) => n.alter !== 0) ||
+          result.leftHandNotes.some((n) => n.alter !== 0);
+      }
+      expect(foundAccidental).toBe(true);
+    });
+
+    it('should reach beyond one octave (ledger-line territory) at level 7c/7d', () => {
+      setLevel(7);
+      setSubLevel(2);
+      let foundExtendedRange = false;
+      for (let i = 0; i < 40 && !foundExtendedRange; i++) {
+        const result = generateMusicXML();
+        foundExtendedRange = result.rightHandNotes.some((n) => !n.isRest && n.octave >= 5);
+      }
+      expect(foundExtendedRange).toBe(true);
+    });
+  });
+
   describe('Lesson Descriptions', () => {
     it('should have correct description for level 1a (RH)', () => {
       setLevel(1);
@@ -463,6 +548,61 @@ describe('musicGenerator', () => {
         }
       }
       expect(getLevel()).toBe(16);
+    });
+  });
+
+  describe('Practice Time & Streak Tracking', () => {
+    it('should start with 0 minutes practiced and no streak', () => {
+      expect(getTotalMinutesPracticed()).toBe(0);
+      expect(getCurrentStreak()).toBe(0);
+    });
+
+    it('should accumulate practice seconds into minutes', () => {
+      const day1 = new Date('2026-01-01T10:00:00');
+      recordPracticeTime(90, day1); // 1.5 min
+      recordPracticeTime(90, day1); // 3 min total
+      expect(getTotalMinutesPracticed()).toBe(3);
+    });
+
+    it('should ignore zero or negative durations', () => {
+      recordPracticeTime(0, new Date('2026-01-01T10:00:00'));
+      recordPracticeTime(-5, new Date('2026-01-01T10:00:00'));
+      expect(getTotalMinutesPracticed()).toBe(0);
+      expect(getCurrentStreak()).toBe(0);
+    });
+
+    it('should start a streak of 1 on first practice', () => {
+      recordPracticeTime(60, new Date('2026-01-01T10:00:00'));
+      expect(getCurrentStreak()).toBe(1);
+    });
+
+    it('should not increase streak for multiple sessions on the same day', () => {
+      const day1 = new Date('2026-01-01T09:00:00');
+      const day1Later = new Date('2026-01-01T20:00:00');
+      recordPracticeTime(60, day1);
+      recordPracticeTime(60, day1Later);
+      expect(getCurrentStreak()).toBe(1);
+    });
+
+    it('should increase streak on consecutive days', () => {
+      recordPracticeTime(60, new Date('2026-01-01T10:00:00'));
+      recordPracticeTime(60, new Date('2026-01-02T10:00:00'));
+      recordPracticeTime(60, new Date('2026-01-03T10:00:00'));
+      expect(getCurrentStreak()).toBe(3);
+    });
+
+    it('should reset streak to 1 after a missed day', () => {
+      recordPracticeTime(60, new Date('2026-01-01T10:00:00'));
+      recordPracticeTime(60, new Date('2026-01-02T10:00:00'));
+      recordPracticeTime(60, new Date('2026-01-05T10:00:00')); // gap of days
+      expect(getCurrentStreak()).toBe(1);
+    });
+
+    it('should reset practice stats on resetProgress', () => {
+      recordPracticeTime(120, new Date('2026-01-01T10:00:00'));
+      resetProgress();
+      expect(getTotalMinutesPracticed()).toBe(0);
+      expect(getCurrentStreak()).toBe(0);
     });
   });
 });

@@ -13,6 +13,11 @@
 import { generateFingering } from './fingeringEngine';
 import { buildMusicXML, type NoteIdMapping } from './music/xml/builder';
 
+// Level range: 1-10 = C major, 11-20 = the other 10 major keys,
+// 21-29 = relative natural minors of the first 9 keys above.
+const MAJOR_KEY_LEVELS_END = 20;
+const LEVEL_CAP = 29;
+
 // Global setting for whether to include fingering in notation
 let includeFingering = false;
 
@@ -57,6 +62,9 @@ interface LevelProgress {
   repetitions: number; // How many times this sub-level has been practiced
   currentBpm: number; // Current tempo being practiced
   bpmMastery: number; // How many successful plays at current BPM
+  totalPracticeSeconds: number; // Cumulative time spent actively playing
+  currentStreak: number; // Consecutive days with at least one practice session
+  lastPracticeDate: string | null; // Local date (YYYY-MM-DD) of last practice
 }
 
 const STORAGE_KEY = 'sightreading-progress';
@@ -68,11 +76,14 @@ function loadProgress(): LevelProgress {
       const parsed = JSON.parse(saved);
       // Validate and return saved progress
       return {
-        level: Math.max(1, Math.min(20, parsed.level || 1)),
+        level: Math.max(1, Math.min(LEVEL_CAP, parsed.level || 1)),
         subLevel: Math.max(0, Math.min(3, parsed.subLevel || 0)),
         repetitions: parsed.repetitions || 0,
         currentBpm: Math.max(20, Math.min(200, parsed.currentBpm || 30)),
         bpmMastery: parsed.bpmMastery || 0,
+        totalPracticeSeconds: Math.max(0, parsed.totalPracticeSeconds || 0),
+        currentStreak: Math.max(0, parsed.currentStreak || 0),
+        lastPracticeDate: parsed.lastPracticeDate || null,
       };
     }
   } catch {
@@ -84,6 +95,9 @@ function loadProgress(): LevelProgress {
     repetitions: 0,
     currentBpm: 30,
     bpmMastery: 0,
+    totalPracticeSeconds: 0,
+    currentStreak: 0,
+    lastPracticeDate: null,
   };
 }
 
@@ -147,17 +161,21 @@ export function getSuggestedBpm(level: number): number {
   if (level <= 8) return 55; // Eighth notes - slightly slower for precision
   if (level <= 9) return 50; // Dotted eighths - need time to feel the rhythm
   if (level <= 10) return 45; // Sixteenths - slow for accuracy
-  // New keys reset to slower tempos
-  if (level >= 11) {
-    // Each new key level starts slower, then can build
+  // New major keys reset to slower tempos, then build
+  if (level <= MAJOR_KEY_LEVELS_END) {
     const keyLevel = level - 10; // 1, 2, 3...
     return 40 + (keyLevel * 5); // 45, 50, 55... but still moderate
+  }
+  // Minor keys: reset again to a modest tempo range
+  if (level > MAJOR_KEY_LEVELS_END) {
+    const minorLevel = level - MAJOR_KEY_LEVELS_END; // 1, 2, 3...
+    return 40 + Math.min(minorLevel, 6) * 3; // 43..58
   }
   return 60;
 }
 
 export function setLevel(level: number): void {
-  progress.level = Math.max(1, Math.min(23, level)); // Expanded to 23 levels
+  progress.level = Math.max(1, Math.min(LEVEL_CAP, level));
   progress.subLevel = 0;
   progress.repetitions = 0;
   progress.currentBpm = getSuggestedBpm(progress.level);
@@ -190,7 +208,7 @@ export function incrementLevel(): void {
     // If we've completed all sub-levels, advance to next level
     if (progress.subLevel >= 4) {
       progress.subLevel = 0;
-      progress.level = Math.min(20, progress.level + 1);
+      progress.level = Math.min(LEVEL_CAP, progress.level + 1);
       // Reset BPM to suggested for new level
       progress.currentBpm = getSuggestedBpm(progress.level);
       progress.bpmMastery = 0;
@@ -219,8 +237,57 @@ export function resetProgress(): void {
     repetitions: 0,
     currentBpm: 30,
     bpmMastery: 0,
+    totalPracticeSeconds: 0,
+    currentStreak: 0,
+    lastPracticeDate: null,
   };
   saveProgress();
+}
+
+// ============================================
+// PRACTICE TIME & STREAK TRACKING
+// ============================================
+
+function toLocalDateString(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * Record time spent actively practicing and update the daily streak.
+ * Call once per practice session with the elapsed seconds since it started.
+ */
+export function recordPracticeTime(seconds: number, now: Date = new Date()): void {
+  if (seconds <= 0) return;
+
+  progress.totalPracticeSeconds += seconds;
+
+  const today = toLocalDateString(now);
+  if (progress.lastPracticeDate === today) {
+    // Already practiced today - streak unchanged
+  } else if (progress.lastPracticeDate) {
+    const msPerDay = 24 * 60 * 60 * 1000;
+    const last = new Date(progress.lastPracticeDate + 'T00:00:00');
+    const current = new Date(today + 'T00:00:00');
+    const diffDays = Math.round((current.getTime() - last.getTime()) / msPerDay);
+    progress.currentStreak = diffDays === 1 ? progress.currentStreak + 1 : 1;
+    progress.lastPracticeDate = today;
+  } else {
+    progress.currentStreak = 1;
+    progress.lastPracticeDate = today;
+  }
+
+  saveProgress();
+}
+
+export function getTotalMinutesPracticed(): number {
+  return Math.floor(progress.totalPracticeSeconds / 60);
+}
+
+export function getCurrentStreak(): number {
+  return progress.currentStreak;
 }
 
 export function getRepetitionsRemaining(): number {
@@ -436,18 +503,39 @@ const keys: Record<string, KeyInfo> = {
   Ab: { name: 'Ab major', fifths: -4, scale: ['Ab', 'Bb', 'C', 'Db', 'Eb', 'F', 'G'] },
   B: { name: 'B major', fifths: 5, scale: ['B', 'C#', 'D#', 'E', 'F#', 'G#', 'A#'] },
   Db: { name: 'Db major', fifths: -5, scale: ['Db', 'Eb', 'F', 'Gb', 'Ab', 'Bb', 'C'] },
+  // Relative natural minors (same key signature as their relative major)
+  Am: { name: 'A minor', fifths: 0, scale: ['A', 'B', 'C', 'D', 'E', 'F', 'G'] },
+  Em: { name: 'E minor', fifths: 1, scale: ['E', 'F#', 'G', 'A', 'B', 'C', 'D'] },
+  Dm: { name: 'D minor', fifths: -1, scale: ['D', 'E', 'F', 'G', 'A', 'Bb', 'C'] },
+  Bm: { name: 'B minor', fifths: 2, scale: ['B', 'C#', 'D', 'E', 'F#', 'G', 'A'] },
+  Gm: { name: 'G minor', fifths: -2, scale: ['G', 'A', 'Bb', 'C', 'D', 'Eb', 'F'] },
+  'F#m': { name: 'F# minor', fifths: 3, scale: ['F#', 'G#', 'A', 'B', 'C#', 'D', 'E'] },
+  Cm: { name: 'C minor', fifths: -3, scale: ['C', 'D', 'Eb', 'F', 'G', 'Ab', 'Bb'] },
+  'C#m': { name: 'C# minor', fifths: 4, scale: ['C#', 'D#', 'E', 'F#', 'G#', 'A', 'B'] },
+  Fm: { name: 'F minor', fifths: -4, scale: ['F', 'G', 'Ab', 'Bb', 'C', 'Db', 'Eb'] },
 };
 
 // Order of key introduction (alternating sharps and flats)
 const keyProgression = ['C', 'G', 'F', 'D', 'Bb', 'A', 'Eb', 'E', 'Ab', 'B', 'Db'];
 
+// Relative minors of the first 9 major keys above, introduced after all majors
+const minorKeyProgression = ['Am', 'Em', 'Dm', 'Bm', 'Gm', 'F#m', 'Cm', 'C#m', 'Fm'];
+
 function getKeyForLevel(level: number): KeyInfo {
   if (level <= 10) {
     return keys['C'];
   }
-  // Level 11 = G, Level 12 = F, Level 13 = D, etc.
-  const keyIndex = Math.min(level - 10, keyProgression.length - 1);
-  return keys[keyProgression[keyIndex]];
+  if (level <= MAJOR_KEY_LEVELS_END) {
+    // Level 11 = G, Level 12 = F, Level 13 = D, etc.
+    const keyIndex = Math.min(level - 10, keyProgression.length - 1);
+    return keys[keyProgression[keyIndex]];
+  }
+  // Levels beyond the major-key progression: relative minors
+  const minorIndex = Math.min(
+    level - MAJOR_KEY_LEVELS_END - 1,
+    minorKeyProgression.length - 1
+  );
+  return keys[minorKeyProgression[minorIndex]];
 }
 
 // ============================================
@@ -533,10 +621,9 @@ function pick<T>(arr: T[]): T {
 
 function scaleDegreeToNote(
   degree: number,
-  keyName: string,
+  keyInfo: KeyInfo,
   baseOctave: number
 ): { step: string; alter: number; octave: number } {
-  const keyInfo = keys[keyName] || keys['C'];
   const scale = keyInfo.scale;
   const normalizedDegree = ((degree - 1) % 7 + 7) % 7;
   const octaveOffset = Math.floor((degree - 1) / 7);
@@ -665,8 +752,10 @@ function getLevelConfig(level: number, subLevel: number): LevelConfig {
       case 2: // 3c: Stepwise
         config.patterns = stepwisePatterns.slice(0, 5);
         break;
-      case 3: // 3d: Full patterns
+      case 3: // 3d: Full patterns, first simple chords
         config.patterns = [...stepwisePatterns, ...triadicPatterns];
+        config.chordProbability = 0.15;
+        config.chordTypes = 'intervals';
         break;
     }
   } else if (level === 4) {
@@ -772,17 +861,22 @@ function getLevelConfig(level: number, subLevel: number): LevelConfig {
         config.durations = [3, 2, 1];
         config.patterns = stepwisePatterns;
         break;
-      case 2: // 7c: Wider intervals (6ths) - RH
+      case 2: // 7c: Wider intervals (6ths-octaves) - RH
         config.handMode = 'right';
         config.durations = [2, 1];
-        config.maxInterval = 6;
-        config.patterns = [[1, 6], [6, 1], [1, 3, 5], [3, 8], ...triadicPatterns];
+        config.maxInterval = 8;
+        config.noteRange = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+        config.patterns = [[1, 6], [6, 1], [1, 3, 5], [3, 8], ...triadicPatterns, ...wideIntervalPatterns];
         break;
-      case 3: // 7d: Full range - both hands
+      case 3: // 7d: Full range, chords and accidentals - both hands
         config.handMode = 'both';
         config.durations = [3, 2, 1];
-        config.maxInterval = 6;
-        config.patterns = [...folkPatterns, ...wideIntervalPatterns.slice(0, 5)];
+        config.maxInterval = 8;
+        config.noteRange = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+        config.patterns = [...folkPatterns, ...wideIntervalPatterns];
+        config.accidentalProbability = 0.08;
+        config.chordProbability = 0.2;
+        config.chordTypes = 'triads';
         break;
     }
   } else if (level === 8) {
@@ -840,11 +934,14 @@ function getLevelConfig(level: number, subLevel: number): LevelConfig {
         config.maxInterval = 4;
         config.patterns = [...folkPatterns, ...triadicPatterns];
         break;
-      case 3: // 9d: Dotted eighths - both hands
+      case 3: // 9d: Dotted eighths - both hands, occasional accidentals
         config.handMode = 'both';
         config.durations = [0.75, 0.5, 1];
         config.maxInterval = 4;
         config.patterns = [...folkPatterns, ...classicalPatterns.slice(0, 5)];
+        config.accidentalProbability = 0.08;
+        config.chordProbability = 0.15;
+        config.chordTypes = 'triads';
         break;
     }
   } else if (level === 10) {
@@ -912,12 +1009,16 @@ function getLevelConfig(level: number, subLevel: number): LevelConfig {
         config.patterns = [...folkPatterns.slice(0, 5), ...triadicPatterns];
         config.suggestedBpm = 45;
         break;
-      case 3: // xd: Full variety - both hands
+      case 3: // xd: Full variety - both hands, wide leaps, chords and accidentals
         config.handMode = 'both';
         config.durations = [1, 2];
         config.restProbability = 0.1;
-        config.patterns = [...folkPatterns, ...classicalPatterns];
+        config.noteRange = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+        config.patterns = [...folkPatterns, ...classicalPatterns, ...wideIntervalPatterns];
         config.suggestedBpm = 50;
+        config.accidentalProbability = 0.1;
+        config.chordProbability = 0.2;
+        config.chordTypes = 'triads';
         break;
     }
 
@@ -927,6 +1028,13 @@ function getLevelConfig(level: number, subLevel: number): LevelConfig {
     }
     if (level >= 17) {
       config.maxInterval = 5;
+    }
+
+    // Minor-key levels also introduce a new time signature (2/4), once the
+    // key itself is established (sub-levels c/d), for repeated exposure
+    // across all 9 minor keys.
+    if (level > MAJOR_KEY_LEVELS_END && subLevel >= 2) {
+      config.timeSignature = { beats: 2, beatType: 4 };
     }
   }
 
@@ -942,7 +1050,7 @@ function getLevelConfig(level: number, subLevel: number): LevelConfig {
  */
 function getChordNotes(
   rootDegree: number,
-  keyName: string,
+  keyInfo: KeyInfo,
   baseOctave: number,
   chordTypes: 'none' | 'intervals' | 'triads' | 'all'
 ): Array<{ step: string; alter: number; octave: number }> | undefined {
@@ -976,7 +1084,7 @@ function getChordNotes(
     // The interval is relative to scale degree 1, so we offset by root
     const chordDegree = rootDegree + (interval - 1);
 
-    const noteData = scaleDegreeToNote(chordDegree, keyName, baseOctave);
+    const noteData = scaleDegreeToNote(chordDegree, keyInfo, baseOctave);
     chordNotes.push(noteData);
   }
 
@@ -991,13 +1099,15 @@ function generateMelody(
   const measures: NoteData[][] = [];
   const baseOctave = 4;
 
-  // Pick a melodic pattern to use as a motif
-  const pattern = pick(config.patterns);
-  let patternIndex = 0;
-
   for (let m = 0; m < numMeasures; m++) {
     const notes: NoteData[] = [];
     let remainingBeats = beatsPerMeasure;
+
+    // Pick a fresh melodic pattern each measure, so a piece isn't just one
+    // motif looped for its whole length - real sight-reading needs genuinely
+    // varied material, not a single memorizable shape repeated.
+    const pattern = pick(config.patterns);
+    let patternIndex = 0;
 
     while (remainingBeats > 0.24) {
       // Pick duration that fits
@@ -1037,13 +1147,12 @@ function generateMelody(
         extraAlter = pick([-1, 1]);
       }
 
-      const keyRoot = config.key.name.split(' ')[0];
-      const noteData = scaleDegreeToNote(degree, keyRoot, baseOctave);
+      const noteData = scaleDegreeToNote(degree, config.key, baseOctave);
 
       // Possibly add chord notes (for longer durations only - not on eighth notes)
       let chordNotes: Array<{ step: string; alter: number; octave: number }> | undefined;
       if (config.chordProbability > 0 && dur >= 1 && Math.random() < config.chordProbability) {
-        chordNotes = getChordNotes(degree, keyRoot, baseOctave, config.chordTypes);
+        chordNotes = getChordNotes(degree, config.key, baseOctave, config.chordTypes);
       }
 
       notes.push({
@@ -1105,7 +1214,7 @@ function generateLeftHand(
     }
   }
 
-  const pattern = pick(bassPatterns);
+  let pattern = pick(bassPatterns);
   let patternIdx = 0;
 
   // In melodic mode, use config durations; in accompaniment mode, prefer longer notes
@@ -1113,11 +1222,17 @@ function generateLeftHand(
     ? config.durations
     : progress.level <= 4 ? [beatsPerMeasure] : progress.level <= 6 ? [2, 1] : config.durations;
 
-  const keyRoot = config.key.name.split(' ')[0];
-
   for (let m = 0; m < numMeasures; m++) {
     const notes: NoteData[] = [];
     let remainingBeats = beatsPerMeasure;
+
+    // In melodic mode (LH is the voice being read), vary the pattern each
+    // measure like the right hand does. Accompaniment mode keeps one
+    // repeated pattern per piece - that's idiomatic (e.g. Alberti bass).
+    if (isMelodicMode) {
+      pattern = pick(bassPatterns);
+      patternIdx = 0;
+    }
 
     while (remainingBeats > 0.24) {
       let availableDurations = bassDurations.filter((d) => d <= remainingBeats);
@@ -1151,7 +1266,7 @@ function generateLeftHand(
       const maxDegree = Math.max(...config.noteRange);
       degree = Math.max(minDegree, Math.min(maxDegree, degree));
 
-      const noteData = scaleDegreeToNote(degree, keyRoot, baseOctave);
+      const noteData = scaleDegreeToNote(degree, config.key, baseOctave);
       notes.push({
         ...noteData,
         duration: dur,

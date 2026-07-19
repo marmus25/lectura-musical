@@ -21,6 +21,9 @@ import {
   getBpmMasteryRemaining,
   setIncludeFingering,
   setKeyOverride,
+  recordPracticeTime,
+  getTotalMinutesPracticed,
+  getCurrentStreak,
 } from './musicGenerator';
 import type { NoteData } from './musicGenerator';
 import {
@@ -36,11 +39,17 @@ import {
   getStepDescription,
 } from './upload';
 import { buildMusicXML, type NoteIdMapping } from './music/xml/builder';
-import { getSongById } from './songs';
+import { getSongById, type BuiltInSong } from './songs';
 
 // State
 let toolkit: VerovioToolkit;
 let isPlaying = false;
+let practiceStartTime = 0; // Date.now() when the current session started
+let performanceMode = false; // Play straight through, no auto-repeat/level-advance
+let perfWrongCount = 0; // Wrong-note attempts during the current performance run
+let lookAheadSeconds = 4; // Silent study time before playback, like RCM/ABRSM exams
+let lookAheadTimerId: number | null = null;
+let lookAheadTickId: number | null = null;
 let currentBeatIndex = 0;
 let sampler: Tone.Sampler | null = null;
 let scheduledEvents: number[] = [];
@@ -139,7 +148,7 @@ async function init() {
   updateVerovioOptions();
 
   // Try to restore previous practice session, or generate new music
-  if (!loadPracticeState()) {
+  if (!(await loadPracticeState())) {
     generateAndRender();
   }
 
@@ -148,6 +157,16 @@ async function init() {
 
   // Setup MIDI
   setupMIDI();
+
+  // Show saved practice stats (streak, total minutes)
+  updatePracticeStatsDisplay();
+
+  // Persist practice time if the tab is closed mid-session
+  window.addEventListener('beforeunload', () => {
+    if (isPlaying && practiceStartTime > 0) {
+      recordPracticeTime((Date.now() - practiceStartTime) / 1000);
+    }
+  });
 
   // Handle window resize - re-render existing music, don't generate new
   window.addEventListener('resize', () => {
@@ -654,6 +673,20 @@ function updateLevelDisplay() {
   }
 }
 
+function updatePracticeStatsDisplay() {
+  const streakDisplay = document.getElementById('streakDisplay');
+  const minutesDisplay = document.getElementById('minutesDisplay');
+
+  if (streakDisplay) {
+    const streak = getCurrentStreak();
+    streakDisplay.textContent = streak > 0 ? `\u{1F525} ${streak}` : '';
+    streakDisplay.title = streak === 1 ? '1 day streak' : `${streak} day streak`;
+  }
+
+  if (minutesDisplay) {
+    minutesDisplay.textContent = `${getTotalMinutesPracticed()} min`;
+  }
+}
 
 function setupMIDI() {
   if (!navigator.requestMIDIAccess) {
@@ -830,6 +863,7 @@ function checkNoteMatch(playedNote: string) {
         hadMistake = true;
       }
     });
+    perfWrongCount++;
   }
 }
 
@@ -926,6 +960,13 @@ function setupControls() {
     });
   }
 
+  const lookAheadSlider = document.getElementById('lookAheadTime') as HTMLInputElement;
+  if (lookAheadSlider) {
+    lookAheadSlider.addEventListener('input', () => {
+      lookAheadSeconds = parseInt(lookAheadSlider.value, 10);
+    });
+  }
+
   // Master volume slider - controls Tone.js destination volume
   const masterVolumeSlider = document.getElementById(
     'masterVolume'
@@ -994,6 +1035,45 @@ function setupControls() {
     });
   }
 
+  const performanceModeCheckbox = document.getElementById(
+    'performanceMode'
+  ) as HTMLInputElement;
+  if (performanceModeCheckbox) {
+    performanceModeCheckbox.addEventListener('change', () => {
+      performanceMode = performanceModeCheckbox.checked;
+    });
+  }
+
+  const performanceContinueBtn = document.getElementById('performanceContinue');
+  if (performanceContinueBtn) {
+    performanceContinueBtn.addEventListener('click', () => {
+      hidePerformanceResults();
+    });
+  }
+
+  const fullscreenBtn = document.getElementById('fullscreenToggle');
+  if (fullscreenBtn) {
+    fullscreenBtn.addEventListener('click', () => {
+      if (document.fullscreenElement) {
+        document.exitFullscreen();
+      } else {
+        document.documentElement.requestFullscreen().catch(() => {
+          // Fullscreen request denied or unsupported - ignore
+        });
+      }
+    });
+
+    document.addEventListener('fullscreenchange', () => {
+      const isFullscreen = Boolean(document.fullscreenElement);
+      fullscreenBtn.classList.toggle('active', isFullscreen);
+      fullscreenBtn.setAttribute('aria-pressed', String(isFullscreen));
+      fullscreenBtn.setAttribute(
+        'aria-label',
+        isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'
+      );
+    });
+  }
+
   // Fingering toggle button in control bar
   const fingeringToggle = document.getElementById('fingeringToggle');
   if (fingeringToggle) {
@@ -1056,11 +1136,11 @@ function setupControls() {
 
   // Built-in song selector
   const songSelect = document.getElementById('songSelect') as HTMLSelectElement;
-  songSelect?.addEventListener('change', () => {
+  songSelect?.addEventListener('change', async () => {
     const songId = songSelect.value;
     if (songId) {
       if (isPlaying) stop();
-      loadBuiltInSong(songId);
+      await loadBuiltInSong(songId);
       // Reset the dropdown after loading
       songSelect.value = '';
     }
@@ -1138,6 +1218,9 @@ function setupControls() {
 async function start() {
   await initAudio();
 
+  if (!isPlaying) {
+    practiceStartTime = Date.now();
+  }
   isPlaying = true;
   const playPauseBtn = document.getElementById('playPause')!;
   playPauseBtn.classList.add('playing');
@@ -1146,6 +1229,7 @@ async function start() {
   currentBeatIndex = 0;
   hadMistake = false;
   notesPlayed = 0;
+  perfWrongCount = 0;
   // Calculate required notes (count non-rest pitches in timing events)
   notesRequired = timingEvents.reduce((sum, evt) => sum + evt.pitches.length, 0);
 
@@ -1163,6 +1247,17 @@ async function start() {
   lastMetronomeTime = 0;
   lastAdvanceBeatTime = 0;
 
+  // Silent "look before you play" study window (RCM/ABRSM exam style) -
+  // only for fresh sight-reading material, not uploaded-piece rehearsal
+  // where the music has already been seen.
+  if (currentMode !== 'practice' && lookAheadSeconds > 0) {
+    showLookAhead(lookAheadSeconds);
+  } else {
+    beginCountoffAndPlayback();
+  }
+}
+
+function beginCountoffAndPlayback() {
   const countoffTotal = currentTimeSig.beats;
   isCountingOff = true;
   countoffBeats = 0;
@@ -1171,6 +1266,44 @@ async function start() {
   scheduleMusic(countoffTotal);
 
   Tone.getTransport().start();
+}
+
+function showLookAhead(seconds: number) {
+  const banner = document.getElementById('lookAheadBanner');
+  const countEl = document.getElementById('lookAheadCount');
+  if (!banner || !countEl) {
+    beginCountoffAndPlayback();
+    return;
+  }
+
+  let remaining = Math.ceil(seconds);
+  countEl.textContent = String(remaining);
+  banner.hidden = false;
+
+  lookAheadTickId = window.setInterval(() => {
+    remaining -= 1;
+    if (remaining > 0) {
+      countEl.textContent = String(remaining);
+    }
+  }, 1000);
+
+  lookAheadTimerId = window.setTimeout(() => {
+    hideLookAhead();
+    beginCountoffAndPlayback();
+  }, seconds * 1000);
+}
+
+function hideLookAhead() {
+  const banner = document.getElementById('lookAheadBanner');
+  if (banner) banner.hidden = true;
+  if (lookAheadTimerId !== null) {
+    clearTimeout(lookAheadTimerId);
+    lookAheadTimerId = null;
+  }
+  if (lookAheadTickId !== null) {
+    clearInterval(lookAheadTickId);
+    lookAheadTickId = null;
+  }
 }
 
 function scheduleMusic(countoffTotal: number) {
@@ -1255,6 +1388,14 @@ function onPieceComplete() {
     el.classList.add('past');
   });
 
+  // Performance Mode: play straight through once, then show results.
+  // Overrides both practice-mode auto-advance and level-mode mastery logic.
+  if (performanceMode) {
+    stop();
+    showPerformanceResults();
+    return;
+  }
+
   // Handle differently based on mode
   if (currentMode === 'practice' && practiceSession) {
     // Reset visual highlighting
@@ -1315,6 +1456,11 @@ function onPieceComplete() {
       Tone.getTransport().start();
     }
   } else {
+    // Level mode: every round is fresh material, never repeated - show a
+    // brief accuracy readout so "never stop, never go back" comes with
+    // honest feedback each time, not silence.
+    showRoundAccuracy();
+
     // Level mode: advance level if no mistakes
     if (!hadMistake) {
       incrementLevel();
@@ -1360,6 +1506,12 @@ function updateCountoffDisplay(remaining: number) {
 }
 
 function stop() {
+  hideLookAhead();
+  if (isPlaying && practiceStartTime > 0) {
+    recordPracticeTime((Date.now() - practiceStartTime) / 1000);
+    practiceStartTime = 0;
+    updatePracticeStatsDisplay();
+  }
   isPlaying = false;
   isCountingOff = false;
   const playPauseBtn = document.getElementById('playPause')!;
@@ -1640,7 +1792,7 @@ function updateScrollPosition(time: number) {
  * Extract MusicXML content from an MXL (compressed) file.
  * MXL files are ZIP archives containing the XML and a manifest.
  */
-async function extractMxlContent(file: File): Promise<string> {
+async function extractMxlContent(file: Blob): Promise<string> {
   const zip = await JSZip.loadAsync(file);
 
   // MXL files contain a META-INF/container.xml that points to the main XML file
@@ -1671,6 +1823,24 @@ async function extractMxlContent(file: File): Promise<string> {
   }
 
   throw new Error('No MusicXML content found in MXL file');
+}
+
+/**
+ * Get the MusicXML for a built-in song, whether it's embedded inline or
+ * bundled as a separate .mxl file (fetched and extracted on demand).
+ */
+async function getSongXml(song: BuiltInSong): Promise<string> {
+  if (song.xml) return song.xml;
+  if (song.file) {
+    const url = `${import.meta.env.BASE_URL}${song.file}`;
+    const response = await fetch(url);
+    if (!response.ok) {
+      throw new Error(`Failed to fetch song file: ${song.file}`);
+    }
+    const blob = await response.blob();
+    return extractMxlContent(blob);
+  }
+  throw new Error(`Song ${song.id} has neither xml nor file`);
 }
 
 /**
@@ -1738,7 +1908,7 @@ async function handleFileUpload(file: File) {
 /**
  * Load a built-in song by ID and enter practice mode.
  */
-function loadBuiltInSong(songId: string) {
+async function loadBuiltInSong(songId: string) {
   const song = getSongById(songId);
   if (!song) {
     console.error('Song not found:', songId);
@@ -1746,7 +1916,8 @@ function loadBuiltInSong(songId: string) {
   }
 
   try {
-    const parsed = parseMusicXML(song.xml);
+    const xml = await getSongXml(song);
+    const parsed = parseMusicXML(xml);
 
     if (parsed.measures.length === 0) {
       console.error('No measures found in song:', songId);
@@ -2178,6 +2349,57 @@ function hideCelebration() {
   }
 }
 
+/**
+ * Show the Performance Mode results overlay with accuracy stats
+ * for the run that just finished.
+ */
+function showPerformanceResults() {
+  const overlay = document.getElementById('performanceResultsOverlay');
+  const accuracyEl = document.getElementById('performanceAccuracy');
+  const detailEl = document.getElementById('performanceDetail');
+  if (!overlay) return;
+
+  const accuracy = notesRequired > 0 ? Math.round((notesPlayed / notesRequired) * 100) : 100;
+  const missed = Math.max(0, notesRequired - notesPlayed);
+
+  if (accuracyEl) accuracyEl.textContent = `${accuracy}% accuracy`;
+  if (detailEl) {
+    detailEl.textContent = `${notesPlayed} correct · ${perfWrongCount} wrong · ${missed} missed`;
+  }
+
+  overlay.hidden = false;
+}
+
+function hidePerformanceResults() {
+  const overlay = document.getElementById('performanceResultsOverlay');
+  if (overlay) overlay.hidden = true;
+}
+
+let roundAccuracyTimeoutId: number | null = null;
+
+/**
+ * Briefly show an accuracy readout after a level-mode round. Every round is
+ * fresh, never-repeated material, so this is the "how did that one-shot
+ * reading go" feedback - never stop, never go back, but never silent either.
+ */
+function showRoundAccuracy() {
+  const badge = document.getElementById('roundAccuracyBadge');
+  if (!badge) return;
+
+  const accuracy = notesRequired > 0 ? Math.round((notesPlayed / notesRequired) * 100) : 100;
+  badge.textContent = perfWrongCount > 0
+    ? `${accuracy}% · ${perfWrongCount} miss${perfWrongCount === 1 ? '' : 'es'}`
+    : `${accuracy}%`;
+  badge.classList.toggle('miss', perfWrongCount > 0);
+  badge.hidden = false;
+
+  if (roundAccuracyTimeoutId !== null) clearTimeout(roundAccuracyTimeoutId);
+  roundAccuracyTimeoutId = window.setTimeout(() => {
+    badge.hidden = true;
+    roundAccuracyTimeoutId = null;
+  }, 2500);
+}
+
 // ============================================
 // PRACTICE STATE PERSISTENCE
 // ============================================
@@ -2221,7 +2443,7 @@ function savePracticeMusic(xmlContent: string) {
 /**
  * Load saved practice state on startup.
  */
-function loadPracticeState(): boolean {
+async function loadPracticeState(): Promise<boolean> {
   const stateJson = localStorage.getItem(PRACTICE_STATE_KEY);
   if (!stateJson) return false;
 
@@ -2233,7 +2455,8 @@ function loadPracticeState(): boolean {
       const song = getSongById(state.songId);
       if (!song) return false;
 
-      const parsed = parseMusicXML(song.xml);
+      const xml = await getSongXml(song);
+      const parsed = parseMusicXML(xml);
       if (parsed.measures.length === 0) return false;
 
       practiceSession = new ProgressivePracticeSession(parsed);

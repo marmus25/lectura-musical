@@ -130,10 +130,11 @@ function buildTimingEvents(rightHandNotes: NoteData[], leftHandNotes: NoteData[]
 // TEST DATA
 // ============================================
 
-let minuetInG: ReturnType<typeof getSongById>;
+let minuetInG: string;
 
 beforeAll(() => {
-  minuetInG = getSongById('minuet-g');
+  const song = getSongById('minuet-g');
+  minuetInG = song!.xml!;
 });
 
 // ============================================
@@ -143,7 +144,7 @@ beforeAll(() => {
 describe('Round-trip: Minuet in G', () => {
   describe('Parse original MusicXML', () => {
     it('parses with correct metadata', () => {
-      const parsed = parseMusicXML(minuetInG!.xml);
+      const parsed = parseMusicXML(minuetInG);
 
       expect(parsed.title).toBe('Minuet in G Major');
       expect(parsed.keySignature.fifths).toBe(1); // G major
@@ -153,7 +154,7 @@ describe('Round-trip: Minuet in G', () => {
     });
 
     it('extracts right hand notes with correct rhythm pattern', () => {
-      const parsed = parseMusicXML(minuetInG!.xml);
+      const parsed = parseMusicXML(minuetInG);
       const { rightHand } = getMeasureRange(parsed, 1, 1);
 
       // Measure 1 RH: D5 (quarter), G4 A4 B4 C5 (eighths)
@@ -170,7 +171,7 @@ describe('Round-trip: Minuet in G', () => {
     });
 
     it('extracts left hand notes with correct rhythm pattern', () => {
-      const parsed = parseMusicXML(minuetInG!.xml);
+      const parsed = parseMusicXML(minuetInG);
       const { leftHand } = getMeasureRange(parsed, 1, 1);
 
       // Measure 1 LH: G3 (half), B3 (quarter)
@@ -183,7 +184,7 @@ describe('Round-trip: Minuet in G', () => {
     });
 
     it('handles F# correctly from G major key signature', () => {
-      const parsed = parseMusicXML(minuetInG!.xml);
+      const parsed = parseMusicXML(minuetInG);
 
       // Measure 3 has F#5, Measure 7 has F#4
       const { rightHand: m3rh } = getMeasureRange(parsed, 3, 3);
@@ -200,7 +201,7 @@ describe('Round-trip: Minuet in G', () => {
 
   describe('Build timing events (audio scheduling)', () => {
     it('creates correct number of timing events', () => {
-      const parsed = parseMusicXML(minuetInG!.xml);
+      const parsed = parseMusicXML(minuetInG);
       const { rightHand, leftHand } = getMeasureRange(parsed, 1, 8);
 
       const timingEvents = buildTimingEvents(rightHand, leftHand);
@@ -215,7 +216,7 @@ describe('Round-trip: Minuet in G', () => {
     });
 
     it('merges simultaneous notes from both hands', () => {
-      const parsed = parseMusicXML(minuetInG!.xml);
+      const parsed = parseMusicXML(minuetInG);
       const { rightHand, leftHand } = getMeasureRange(parsed, 1, 1);
 
       const timingEvents = buildTimingEvents(rightHand, leftHand);
@@ -228,7 +229,7 @@ describe('Round-trip: Minuet in G', () => {
     });
 
     it('has no duplicate events at the same time', () => {
-      const parsed = parseMusicXML(minuetInG!.xml);
+      const parsed = parseMusicXML(minuetInG);
       const { rightHand, leftHand } = getMeasureRange(parsed, 1, 8);
 
       const timingEvents = buildTimingEvents(rightHand, leftHand);
@@ -240,7 +241,7 @@ describe('Round-trip: Minuet in G', () => {
     });
 
     it('events are in strictly ascending time order', () => {
-      const parsed = parseMusicXML(minuetInG!.xml);
+      const parsed = parseMusicXML(minuetInG);
       const { rightHand, leftHand } = getMeasureRange(parsed, 1, 8);
 
       const timingEvents = buildTimingEvents(rightHand, leftHand);
@@ -251,7 +252,7 @@ describe('Round-trip: Minuet in G', () => {
     });
 
     it('durations bridge to next event with no gaps', () => {
-      const parsed = parseMusicXML(minuetInG!.xml);
+      const parsed = parseMusicXML(minuetInG);
       const { rightHand, leftHand } = getMeasureRange(parsed, 1, 8);
 
       const timingEvents = buildTimingEvents(rightHand, leftHand);
@@ -269,7 +270,7 @@ describe('Round-trip: Minuet in G', () => {
 
   describe('Rebuild and re-parse (full round-trip)', () => {
     it('rebuilt MusicXML parses to same note count', () => {
-      const parsed = parseMusicXML(minuetInG!.xml);
+      const parsed = parseMusicXML(minuetInG);
       const { rightHand, leftHand } = getMeasureRange(parsed, 1, 8);
 
       // Rebuild MusicXML
@@ -287,7 +288,7 @@ describe('Round-trip: Minuet in G', () => {
     });
 
     it('rebuilt MusicXML preserves note pitches', () => {
-      const parsed = parseMusicXML(minuetInG!.xml);
+      const parsed = parseMusicXML(minuetInG);
       const { rightHand, leftHand } = getMeasureRange(parsed, 1, 8);
 
       const result = buildMusicXML(rightHand, leftHand, {
@@ -310,7 +311,7 @@ describe('Round-trip: Minuet in G', () => {
     });
 
     it('rebuilt MusicXML preserves note durations', () => {
-      const parsed = parseMusicXML(minuetInG!.xml);
+      const parsed = parseMusicXML(minuetInG);
       const { rightHand, leftHand } = getMeasureRange(parsed, 1, 8);
 
       const result = buildMusicXML(rightHand, leftHand, {
@@ -333,7 +334,7 @@ describe('Round-trip: Minuet in G', () => {
     });
 
     it('timing events match between original and rebuilt', () => {
-      const parsed = parseMusicXML(minuetInG!.xml);
+      const parsed = parseMusicXML(minuetInG);
       const { rightHand, leftHand } = getMeasureRange(parsed, 1, 8);
 
       // Build timing from original
@@ -367,7 +368,7 @@ describe('Round-trip: Minuet in G', () => {
 
   describe('Audio/Visual timing consistency', () => {
     it('each beat has notes starting at expected positions', () => {
-      const parsed = parseMusicXML(minuetInG!.xml);
+      const parsed = parseMusicXML(minuetInG);
       const { rightHand, leftHand } = getMeasureRange(parsed, 1, 1);
 
       const timingEvents = buildTimingEvents(rightHand, leftHand);
@@ -403,7 +404,7 @@ describe('Round-trip: Minuet in G', () => {
     });
 
     it('RH and LH total durations match per measure', () => {
-      const parsed = parseMusicXML(minuetInG!.xml);
+      const parsed = parseMusicXML(minuetInG);
 
       for (let m = 1; m <= 8; m++) {
         const { rightHand, leftHand } = getMeasureRange(parsed, m, m);
@@ -428,7 +429,7 @@ describe('Round-trip: All built-in songs', () => {
         const song = getSongById(songId);
         expect(song).toBeDefined();
 
-        const parsed = parseMusicXML(song!.xml);
+        const parsed = parseMusicXML(song!.xml!);
         const { rightHand, leftHand } = getMeasureRange(parsed, 1, parsed.measures.length);
 
         // Rebuild
@@ -457,7 +458,7 @@ describe('Round-trip: All built-in songs', () => {
 
       it('produces identical timing events after round-trip', () => {
         const song = getSongById(songId);
-        const parsed = parseMusicXML(song!.xml);
+        const parsed = parseMusicXML(song!.xml!);
         const { rightHand, leftHand } = getMeasureRange(parsed, 1, parsed.measures.length);
 
         const originalTiming = buildTimingEvents(rightHand, leftHand);

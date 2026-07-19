@@ -6,16 +6,21 @@ A web-based sight reading practice app for piano. Generates infinite procedural 
 
 ## Features
 
-- **Structured Curriculum**: 23 levels progressing through C major fundamentals, advanced rhythms, then new keys (G, F, D, Bb, etc.)
+- **Structured Curriculum**: 29 levels progressing through C major fundamentals, advanced rhythms, all 11 major keys, then 9 relative minor keys
 - **Interleaved Hand Practice**: Each concept is practiced RH → LH → Both hands before advancing
+- **Chords & Accidentals**: Capstone sub-levels introduce real simultaneous chords and chromatic accidentals, not just arpeggios and diatonic notes
+- **Extended Range**: Advanced sub-levels reach beyond one octave, so ledger-line reading above the staff is practiced, not just the five-finger position
+- **Multiple Time Signatures**: 4/4, 3/4, and 2/4
 - **MIDI Input**: Connect your MIDI keyboard for real-time note detection
   - Correct notes highlight in teal
   - Wrong notes highlight in red
   - Forgiving timing (early notes accepted)
 - **Metronome**: Count-off with 4-3-2-1 display, 16th note subdivisions
 - **Grand Staff**: Clean notation with treble and bass clefs
-- **Progress Tracking**: Mastery system requires consistent correct play before advancing
+- **Progress Tracking**: Mastery system requires consistent correct play before advancing, plus a daily streak and total practice minutes
+- **Performance Mode**: Play a piece straight through with no auto-repeat on mistakes, then see an accuracy summary
 - **Tempo Progression**: Start slow (30 BPM), increase as you master each level
+- **Fullscreen**: Distraction-free practice view
 
 ## Curriculum Overview
 
@@ -25,27 +30,33 @@ A web-based sight reading practice app for piano. Generates infinite procedural 
 |-------|-------|-------|
 | 1 | Whole notes, C-G range | RH only |
 | 2 | Whole notes, bass clef intro | LH only |
-| 3 | Whole notes, coordination | Both |
+| 3 | Whole notes, coordination, first simple chords | Both |
 | 4 | Half notes | RH → LH → Both |
 | 5 | Quarter notes | RH → LH → Both |
 | 6 | Rests, 3/4 time | RH → LH → Both |
-| 7 | Dotted notes, wider intervals | RH → LH → Both |
+| 7 | Dotted notes, wide intervals (up to octaves), ledger lines, chords, accidentals | RH → LH → Both |
 
 ### C Major Advanced Rhythms (Levels 8-10)
 
 | Level | Focus | Hands |
 |-------|-------|-------|
 | 8 | Eighth notes | RH → LH → Both |
-| 9 | Dotted eighth rhythms | RH → LH → Both |
+| 9 | Dotted eighth rhythms, occasional chords/accidentals | RH → LH → Both |
 | 10 | Sixteenth notes | RH → LH → Both |
 
-### New Keys (Levels 11+)
+### Major Keys (Levels 11-20)
 
-Each new key follows the same pattern (RH whole → LH whole → RH varied → Both):
+Each new key follows the same pattern (RH whole → LH whole → RH varied → Both, with chords/accidentals/wide leaps at the final sub-level):
 - 11a-d: G major (1 sharp)
 - 12a-d: F major (1 flat)
 - 13a-d: D major (2 sharps)
-- And so on through the circle of fifths...
+- ...through 20a-d: Db major (5 flats), covering all 11 major keys used in the circle of fifths
+
+### Relative Minor Keys (Levels 21-29)
+
+Same reset-to-basics pattern as the major keys, using the relative natural minor of each of the first 9 major keys above, and introducing 2/4 time at the later sub-levels:
+- 21a-d: A minor · 22a-d: E minor · 23a-d: D minor · 24a-d: B minor · 25a-d: G minor
+- 26a-d: F# minor · 27a-d: C minor · 28a-d: C# minor · 29a-d: F minor
 
 ## Controls
 

@@ -25,6 +25,11 @@
           <div class="score-meta">
             <span id="levelDisplay" class="level-badge">1a</span>
             <span id="progressInfo" class="progress-text"></span>
+            <div class="practice-stats">
+              <span id="streakDisplay" class="streak-badge"></span>
+              <span id="minutesDisplay" class="minutes-badge">0 min</span>
+            </div>
+            <span id="roundAccuracyBadge" class="round-accuracy-badge" hidden></span>
           </div>
         </div>
 
@@ -53,11 +58,26 @@
           </div>
         </div>
 
+        <!-- Performance Mode results overlay (shown after a straight-through run) -->
+        <div id="performanceResultsOverlay" class="celebration-overlay" hidden>
+          <div class="celebration-content performance-results">
+            <div class="celebration-text performance-results-title">Performance Complete</div>
+            <div id="performanceAccuracy" class="performance-accuracy">100% accuracy</div>
+            <div id="performanceDetail" class="performance-detail">0 correct &middot; 0 wrong &middot; 0 missed</div>
+            <button id="performanceContinue" class="performance-continue-btn">Continue</button>
+          </div>
+        </div>
+
         <!-- Progress bar drag preview tooltip -->
         <div id="progressPreview" class="progress-preview">
           <div id="progressPreviewStep" class="progress-preview-step">Learning</div>
           <div id="progressPreviewDesc" class="progress-preview-desc">Measure 1</div>
           <div id="progressPreviewNum" class="progress-preview-num">Step 1 of 24</div>
+        </div>
+
+        <!-- Silent "look before you play" study window -->
+        <div id="lookAheadBanner" class="look-ahead-banner" hidden aria-live="polite">
+          Study the music&hellip; <span id="lookAheadCount">4</span>
         </div>
 
         <div id="scoreContainer">
@@ -123,6 +143,17 @@
           <input type="file" id="xmlUpload" accept=".xml,.musicxml,.mxl,.mid,.midi" hidden />
         </div>
 
+        <div class="control-section fullscreen">
+          <button id="fullscreenToggle" class="fullscreen-btn" aria-label="Enter fullscreen" aria-pressed="false">
+            <svg class="icon-expand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M8 3H5a2 2 0 00-2 2v3m18 0V5a2 2 0 00-2-2h-3m0 18h3a2 2 0 002-2v-3M3 16v3a2 2 0 002 2h3"/>
+            </svg>
+            <svg class="icon-compress" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 3v3a2 2 0 01-2 2H4M15 3v3a2 2 0 002 2h3M9 21v-3a2 2 0 00-2-2H4M15 21v-3a2 2 0 012-2h3"/>
+            </svg>
+          </button>
+        </div>
+
         <div class="control-section options">
           <button id="optionsToggle" class="options-btn" aria-label="Options" aria-expanded="false">
             <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="12" cy="19" r="2"/></svg>
@@ -151,6 +182,10 @@
             <span>Metronome Volume</span>
             <input type="range" id="metronomeVolume" min="0" max="100" value="50" />
           </label>
+          <label class="option-row">
+            <span>Look Before You Play (seconds)</span>
+            <input type="range" id="lookAheadTime" min="0" max="8" step="1" value="4" />
+          </label>
         </div>
 
         <div class="options-group">
@@ -175,6 +210,17 @@
               <option value="16">Level 16 — Eb Major</option>
               <option value="17">Level 17 — E Major</option>
               <option value="18">Level 18 — Ab Major</option>
+              <option value="19">Level 19 — B Major</option>
+              <option value="20">Level 20 — Db Major</option>
+              <option value="21">Level 21 — A Minor</option>
+              <option value="22">Level 22 — E Minor</option>
+              <option value="23">Level 23 — D Minor</option>
+              <option value="24">Level 24 — B Minor</option>
+              <option value="25">Level 25 — G Minor</option>
+              <option value="26">Level 26 — F# Minor</option>
+              <option value="27">Level 27 — C Minor</option>
+              <option value="28">Level 28 — C# Minor</option>
+              <option value="29">Level 29 — F Minor</option>
             </select>
           </div>
         </div>
@@ -206,6 +252,14 @@
         </div>
 
         <div class="options-group">
+          <h3>Performance Mode</h3>
+          <label class="option-row">
+            <span>Play straight through, no auto-repeat on mistakes</span>
+            <input type="checkbox" id="performanceMode" />
+          </label>
+        </div>
+
+        <div class="options-group">
           <h3>Practice Songs</h3>
           <div class="option-row">
             <select id="songSelect" aria-label="Select a song to practice">
@@ -218,6 +272,11 @@
               <optgroup label="Easy">
                 <option value="happy-birthday">Happy Birthday</option>
                 <option value="minuet-g">Minuet in G (Bach)</option>
+                <option value="greensleeves">Greensleeves</option>
+                <option value="canon-in-d">Canon in D (Pachelbel)</option>
+              </optgroup>
+              <optgroup label="Intermediate">
+                <option value="fur-elise-easy">Fur Elise (Beethoven)</option>
               </optgroup>
             </select>
           </div>

@@ -58,11 +58,14 @@ The timing system uses the music generator as the single source of truth:
 ### Level System
 
 - **Levels 1-3**: C major whole notes (RH → LH → Both)
-- **Levels 4-7**: C major rhythms (half notes, quarters, rests/3-4, dotted)
+- **Levels 4-7**: C major rhythms (half notes, quarters, rests/3-4, dotted, wide intervals/ledger lines/chords/accidentals at 7d)
 - **Levels 8-10**: C major advanced rhythms (eighths, dotted eighths, sixteenths)
-- **Levels 11+**: New keys following circle of fifths (G, F, D, Bb, A, Eb, E, Ab...)
+- **Levels 11-20**: All 11 major keys following circle of fifths (G, F, D, Bb, A, Eb, E, Ab, B, Db)
+- **Levels 21-29**: Relative natural minors of the first 9 major keys above (Am, Em, Dm, Bm, Gm, F#m, Cm, C#m, Fm), also introducing 2/4 time
 - Each level has 4 sub-levels (a, b, c, d)
 - `handMode: 'right' | 'left' | 'both'` determines which staves have notes vs rests
+- `LEVEL_CAP` (29) and `MAJOR_KEY_LEVELS_END` (20) in `musicGenerator.ts` are the single source of truth for level bounds — always use them instead of hardcoding numbers
+- `accidentalProbability` and `chordProbability`/`chordTypes` in `LevelConfig` only have an effect where a level explicitly sets them above their `0`/`'none'` defaults — most sub-levels intentionally leave them off to keep one concept per step
 
 ### Music Generation
 
@@ -95,7 +98,7 @@ The timing system uses the music generator as the single source of truth:
 
 ## Testing
 
-- Unit tests: `npm test` (105 tests in Vitest)
+- Unit tests: `npm test` (207 tests in Vitest)
 - E2E tests: `npx playwright test` (Chromium, includes timing verification)
 - Key timing tests verify no duplicate notes and proper spacing
 
@@ -105,4 +108,4 @@ The timing system uses the music generator as the single source of truth:
 - Countoff shows 4-3-2-1 on each beat (not before first beat)
 - Level progress is saved to localStorage
 - `visualGroups` is for SVG highlighting only, not timing
-- Level cap is 23 (10 C major levels + 13 key levels)
+- Level cap is 29 (10 C major levels + 10 major key levels + 9 minor key levels)
