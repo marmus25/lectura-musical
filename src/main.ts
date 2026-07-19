@@ -50,6 +50,7 @@ let perfWrongCount = 0; // Wrong-note attempts during the current performance ru
 let lookAheadSeconds = 4; // Silent study time before playback, like RCM/ABRSM exams
 let lookAheadTimerId: number | null = null;
 let lookAheadTickId: number | null = null;
+let silentMode = true; // MuseFlow-style: metronome only, never auto-play the melody
 let currentBeatIndex = 0;
 let sampler: Tone.Sampler | null = null;
 let scheduledEvents: number[] = [];
@@ -235,6 +236,26 @@ function updateVerovioOptions(forScrolling = false) {
   });
 }
 
+/**
+ * Verovio's SVG output has no viewBox - just fixed width/height attributes
+ * with absolute pixel coordinates baked into the paths. Without a viewBox,
+ * the CSS `width: 100%` rule can stretch the SVG's box but has nothing to
+ * rescale the internal drawing against, so the notation renders at its
+ * original small size in a corner of an oversized blank canvas. Adding a
+ * viewBox matching the original dimensions lets the browser scale the
+ * actual music content to fill the available width.
+ */
+function fixSvgScaling(container: HTMLElement) {
+  const svgEl = container.querySelector('svg');
+  if (!svgEl || svgEl.hasAttribute('viewBox')) return;
+
+  const width = parseFloat(svgEl.getAttribute('width') || '0');
+  const height = parseFloat(svgEl.getAttribute('height') || '0');
+  if (width > 0 && height > 0) {
+    svgEl.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  }
+}
+
 // Re-render the current piece without generating new music
 function rerenderCurrentMusic() {
   if (!currentPieceXml) return;
@@ -247,6 +268,7 @@ function rerenderCurrentMusic() {
   const svg = toolkit.renderToSVG(1);
   const notation = document.getElementById('notation')!;
   notation.innerHTML = svg;
+  fixSvgScaling(notation);
 
   // Rebuild timing events to ensure they match the new IDs
   buildTimingEvents();
@@ -396,6 +418,7 @@ function renderCurrentMusic() {
   const svg = toolkit.renderToSVG(1);
   const notation = document.getElementById('notation')!;
   notation.innerHTML = svg;
+  fixSvgScaling(notation);
 
   // Build timing events from the source note data (not from SVG)
   buildTimingEvents();
@@ -964,6 +987,14 @@ function setupControls() {
   if (lookAheadSlider) {
     lookAheadSlider.addEventListener('input', () => {
       lookAheadSeconds = parseInt(lookAheadSlider.value, 10);
+    });
+  }
+
+  const silentModeCheckbox = document.getElementById('silentMode') as HTMLInputElement;
+  if (silentModeCheckbox) {
+    silentMode = silentModeCheckbox.checked;
+    silentModeCheckbox.addEventListener('change', () => {
+      silentMode = silentModeCheckbox.checked;
     });
   }
 
@@ -1608,7 +1639,10 @@ function advanceBeat() {
   const allPitches = timingEvent?.pitches ?? [];
   const pitchesToPlay = allPitches.filter(p => !tiedPitches.includes(p));
 
-  if (sampler && sampler.loaded && pitchesToPlay.length > 0) {
+  // In silent mode (default, like real sight-reading exams), the app never
+  // plays the melody for you - only the metronome keeps tempo. You have to
+  // read the notation, not copy what you hear.
+  if (!silentMode && sampler && sampler.loaded && pitchesToPlay.length > 0) {
     for (const pitch of pitchesToPlay) {
       sampler.triggerAttackRelease(pitch, '2n');
     }

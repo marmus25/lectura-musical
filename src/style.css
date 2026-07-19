@@ -181,7 +181,13 @@ body {
 
 #notation {
   width: 100%;
-  max-width: 1100px;
+  max-width: min(92vw, 1500px);
+  /* Definite height so the SVG's height:100% + object-fit can scale
+     proportionally - short (few-measure) and long segments both fit
+     without either being stretched into a distorted aspect ratio.
+     Reserves space for the header above and floating control bar below
+     (same budget as the scrolling-mode max-height further down). */
+  height: min(calc(100vh - 280px), 700px);
   display: flex;
   justify-content: center;
   /* Fixed minimum height to prevent layout shifts */
@@ -190,7 +196,8 @@ body {
 
 #notation svg {
   width: 100%;
-  height: auto;
+  height: 100%;
+  object-fit: contain;
   background: var(--paper);
   border-radius: 2px;
   padding: var(--space-md) var(--space-lg);
