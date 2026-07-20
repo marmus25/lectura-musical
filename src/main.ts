@@ -2935,3 +2935,12 @@ let currentPracticeSongId: string | null = null;
 
 // Start the app
 init().catch(console.error);
+
+// Register the service worker so the app installs as a PWA and keeps working offline.
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch((err) => {
+      console.error('Service worker registration failed:', err);
+    });
+  });
+}
