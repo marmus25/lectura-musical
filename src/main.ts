@@ -840,10 +840,20 @@ function handleMIDIMessage(event: MIDIMessageEvent) {
   if (command === 0x90 && velocity > 0) {
     const noteName = midiNoteToName(noteNum);
     activeNotes.add(noteName);
+    // Always sound the user's own playing, regardless of Silent Mode -
+    // that setting only suppresses the auto-played "answer" melody, not
+    // your actual performance (many MIDI controllers have no onboard
+    // sound of their own).
+    if (sampler && sampler.loaded) {
+      sampler.triggerAttack(noteName, undefined, velocity / 127);
+    }
     checkNoteMatch(noteName);
   } else if (command === 0x80 || (command === 0x90 && velocity === 0)) {
     const noteName = midiNoteToName(noteNum);
     activeNotes.delete(noteName);
+    if (sampler && sampler.loaded) {
+      sampler.triggerRelease(noteName);
+    }
   }
 }
 
