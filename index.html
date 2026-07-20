@@ -264,9 +264,9 @@
           <h3 data-i18n="options.jumpToLevel">Jump to Level</h3>
           <div class="option-row level-jump">
             <select id="levelJump" aria-label="Jump to level">
-              <option value="1">Level 1 — Whole notes (RH)</option>
-              <option value="2">Level 2 — Whole notes (LH)</option>
-              <option value="3">Level 3 — Whole notes (Both)</option>
+              <option value="1">Level 1 — Landmark notes (RH)</option>
+              <option value="2">Level 2 — Landmark notes (LH)</option>
+              <option value="3">Level 3 — Landmark notes (Both)</option>
               <option value="4">Level 4 — Half notes</option>
               <option value="5">Level 5 — Quarter notes</option>
               <option value="6">Level 6 — Rests & 3/4</option>
@@ -313,6 +313,42 @@
               <option value="Ab">Ab Major</option>
             </select>
           </div>
+        </div>
+
+        <div class="options-group">
+          <div style="display: flex; justify-content: space-between; align-items: baseline;">
+            <h3 data-i18n="options.practiceFigures" style="margin: 0;">Rhythm Figures</h3>
+            <button type="button" id="resetFiguresToRecommended" class="link-button" data-i18n="options.useRecommended">Use recommended</button>
+          </div>
+          <p class="option-hint" data-i18n="options.practiceFiguresHint">Pre-checked to match the current level. Check/uncheck to practice specific figures.</p>
+          <label class="option-row">
+            <span data-i18n="figure.whole">Whole note</span>
+            <input type="checkbox" class="figureCheckbox" id="figWhole" data-duration="4" />
+          </label>
+          <label class="option-row">
+            <span data-i18n="figure.dottedHalf">Dotted half note</span>
+            <input type="checkbox" class="figureCheckbox" id="figDottedHalf" data-duration="3" />
+          </label>
+          <label class="option-row">
+            <span data-i18n="figure.half">Half note</span>
+            <input type="checkbox" class="figureCheckbox" id="figHalf" data-duration="2" />
+          </label>
+          <label class="option-row">
+            <span data-i18n="figure.quarter">Quarter note</span>
+            <input type="checkbox" class="figureCheckbox" id="figQuarter" data-duration="1" />
+          </label>
+          <label class="option-row">
+            <span data-i18n="figure.dottedEighth">Dotted eighth note</span>
+            <input type="checkbox" class="figureCheckbox" id="figDottedEighth" data-duration="0.75" />
+          </label>
+          <label class="option-row">
+            <span data-i18n="figure.eighth">Eighth note</span>
+            <input type="checkbox" class="figureCheckbox" id="figEighth" data-duration="0.5" />
+          </label>
+          <label class="option-row">
+            <span data-i18n="figure.sixteenth">Sixteenth note</span>
+            <input type="checkbox" class="figureCheckbox" id="figSixteenth" data-duration="0.25" />
+          </label>
         </div>
 
         <div class="options-group">

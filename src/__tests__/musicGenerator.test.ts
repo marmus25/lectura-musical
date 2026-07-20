@@ -250,9 +250,24 @@ describe('musicGenerator', () => {
   });
 
   describe('Level-Specific Content', () => {
-    it('should generate whole notes at level 1', () => {
+    it('should generate quarter/half notes at level 1a (landmark note introduction)', () => {
       setLevel(1);
+      setSubLevel(0);
       // Run multiple times to account for randomness
+      let foundQuarterOrHalf = false;
+      for (let i = 0; i < 10; i++) {
+        const result = generateMusicXML();
+        if (result.xml.includes('<type>quarter</type>') || result.xml.includes('<type>half</type>')) {
+          foundQuarterOrHalf = true;
+          break;
+        }
+      }
+      expect(foundQuarterOrHalf).toBe(true);
+    });
+
+    it('should generate whole notes once the full 5-note position is reached (level 1d)', () => {
+      setLevel(1);
+      setSubLevel(3);
       let foundWholeNote = false;
       for (let i = 0; i < 10; i++) {
         const result = generateMusicXML();
@@ -278,7 +293,7 @@ describe('musicGenerator', () => {
     });
 
     it('should generate half notes at level 4', () => {
-      // Level 4 introduces half notes (levels 1-3 are whole notes with RH, LH, both)
+      // Level 4 introduces half notes as the primary rhythm (levels 1-3 build the landmark-note 5-note position with RH, LH, both)
       setLevel(4);
       let foundHalfNote = false;
       for (let i = 0; i < 10; i++) {
@@ -342,18 +357,18 @@ describe('musicGenerator', () => {
       expect(result.xml).toContain('<fifths>2</fifths>');
     });
 
-    it('should reset to whole notes at sub-level 0 for new keys', () => {
+    it('should reset to landmark notes (quarter/half) at sub-level 0 for new keys', () => {
       setLevel(11);
       setSubLevel(0);
-      let foundWholeNote = false;
+      let foundQuarterOrHalf = false;
       for (let i = 0; i < 10; i++) {
         const result = generateMusicXML();
-        if (result.xml.includes('<type>whole</type>')) {
-          foundWholeNote = true;
+        if (result.xml.includes('<type>quarter</type>') || result.xml.includes('<type>half</type>')) {
+          foundQuarterOrHalf = true;
           break;
         }
       }
-      expect(foundWholeNote).toBe(true);
+      expect(foundQuarterOrHalf).toBe(true);
     });
 
     it('should include key name in lesson description for level 11+', () => {
@@ -450,28 +465,28 @@ describe('musicGenerator', () => {
       setLevel(1);
       setSubLevel(0);
       const result = generateMusicXML();
-      expect(result.lessonDescription).toBe('C and G — whole notes (RH)');
+      expect(result.lessonDescription).toBe('Middle C — landmark note (RH)');
     });
 
     it('should have correct description for level 1b (RH)', () => {
       setLevel(1);
       setSubLevel(1);
       const result = generateMusicXML();
-      expect(result.lessonDescription).toBe('C, E, G triad — whole notes (RH)');
+      expect(result.lessonDescription).toBe('Treble G — second landmark (RH)');
     });
 
     it('should have correct description for level 2a (LH)', () => {
       setLevel(2);
       setSubLevel(0);
       const result = generateMusicXML();
-      expect(result.lessonDescription).toBe('C and G — whole notes (LH)');
+      expect(result.lessonDescription).toBe('Middle C — landmark note (LH)');
     });
 
     it('should have correct description for level 3a (both hands)', () => {
       setLevel(3);
       setSubLevel(0);
       const result = generateMusicXML();
-      expect(result.lessonDescription).toBe('Simple coordination — whole notes');
+      expect(result.lessonDescription).toBe('Both hands — simple coordination');
     });
   });
 

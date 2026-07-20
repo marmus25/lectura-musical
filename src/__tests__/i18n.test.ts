@@ -70,7 +70,7 @@ describe('i18n', () => {
     it('should translate the "{key} — {fragment}" pattern used for levels 11+', () => {
       setLanguage('es');
       expect(translateLessonDescription('G major — both hands')).toBe('Sol mayor — ambas manos');
-      expect(translateLessonDescription('A minor — whole notes (RH)')).toBe('La menor — redondas (MD)');
+      expect(translateLessonDescription('A minor — landmark notes (RH)')).toBe('La menor — notas de referencia (MD)');
     });
 
     it('should fall back to the original for an unrecognized description', () => {

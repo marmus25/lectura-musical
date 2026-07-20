@@ -22,6 +22,8 @@ import {
   getBpmMasteryRemaining,
   setIncludeFingering,
   setKeyOverride,
+  setDurationsOverride,
+  getDefaultDurationsForLevel,
   recordPracticeTime,
   getTotalMinutesPracticed,
   getCurrentStreak,
@@ -104,6 +106,10 @@ let bpm = 30;
 let metronomeEnabled = true;
 let metronomeVolume = -20; // dB base for metronome (quieter default)
 let masterVolume = -4; // dB for master output (default 80% = -4dB)
+
+// True once the user has hand-picked rhythm figures (figureCheckbox override);
+// while false the checkboxes just mirror the current level's recommendation.
+let figuresOverrideActive = false;
 
 // Store the current piece's XML
 let currentPieceXml: string = '';
@@ -196,6 +202,18 @@ async function init() {
   window.addEventListener('beforeunload', () => {
     if (isPlaying && practiceStartTime > 0) {
       recordPracticeTime((Date.now() - practiceStartTime) / 1000);
+    }
+  });
+
+  // Backstop for the AudioContext statechange handler in initAudio(): some
+  // mobile browsers back-grounded the tab (rather than suspending the audio
+  // context directly) when a hardware overlay - like the volume slider -
+  // takes focus. Pause/resume in place, same as the statechange handler.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      pauseForInterruption();
+    } else {
+      resumeAfterInterruption();
     }
   });
 
@@ -362,9 +380,37 @@ async function initAudio() {
 
   // Set initial master volume
   Tone.getDestination().volume.value = masterVolume;
+
+  // On mobile, external interruptions (hardware volume key presses, screen
+  // lock, switching apps) can briefly suspend the AudioContext. Tone.Transport
+  // keeps counting beats while suspended, so if we let it run, it dumps every
+  // backlogged metronome/note callback the instant the context resumes -
+  // audible as the metronome suddenly "speeding up". Pause the transport (not
+  // stop() - the app already has its own countoff for real restarts, no need
+  // to force the user through it again for a momentary interruption) and
+  // resume from the same spot once the context is running again.
+  Tone.getContext().rawContext.addEventListener('statechange', () => {
+    if (Tone.getContext().state === 'running') {
+      resumeAfterInterruption();
+    } else {
+      pauseForInterruption();
+    }
+  });
 }
 
-function playMetronomeClick(subdivisionInBeat: number) {
+function pauseForInterruption() {
+  if (isPlaying && Tone.getTransport().state === 'started') {
+    Tone.getTransport().pause();
+  }
+}
+
+function resumeAfterInterruption() {
+  if (isPlaying && Tone.getTransport().state === 'paused') {
+    Tone.getTransport().start();
+  }
+}
+
+function playMetronomeClick() {
   if (!metronomeEnabled) return;
 
   // Debounce to prevent double clicks from overlapping schedules
@@ -380,21 +426,8 @@ function playMetronomeClick(subdivisionInBeat: number) {
     envelope: { attack: 0.001, decay: 0.05, sustain: 0, release: 0.05 },
   }).toDestination();
 
-  let volume: number;
-  let pitch: string;
-
-  if (subdivisionInBeat === 0) {
-    // Main beat - start quieter (was metronomeVolume, now -6dB quieter)
-    volume = metronomeVolume - 6;
-    pitch = 'G5';
-  } else {
-    // Subdivisions are 18dB quieter than main beat (much quieter)
-    volume = metronomeVolume - 24;
-    pitch = 'C5';
-  }
-
-  synth.volume.value = volume;
-  synth.triggerAttackRelease(pitch, '32n');
+  synth.volume.value = metronomeVolume - 6;
+  synth.triggerAttackRelease('G5', '32n');
 
   // Dispose after playing
   setTimeout(() => synth.dispose(), 500);
@@ -694,12 +727,27 @@ function refreshDynamicTranslatedText() {
   }
 }
 
+/**
+ * Keep the rhythm-figure checkboxes showing the current level's recommended
+ * figures, as long as the user hasn't hand-picked their own selection.
+ */
+function syncFigureCheckboxesToLevel() {
+  if (figuresOverrideActive) return;
+  const defaults = getDefaultDurationsForLevel(getLevel(), getSubLevel());
+  document.querySelectorAll<HTMLInputElement>('.figureCheckbox').forEach((cb) => {
+    const duration = parseFloat(cb.dataset.duration || '0');
+    cb.checked = defaults.includes(duration);
+  });
+}
+
 function updateLevelDisplay() {
   const levelDisplay = document.getElementById('levelDisplay');
   const levelIndicator = document.getElementById('levelIndicator');
   const lessonInfo = document.getElementById('lessonInfo');
   const progressInfo = document.getElementById('progressInfo');
   const levelJump = document.getElementById('levelJump') as HTMLSelectElement;
+
+  syncFigureCheckboxesToLevel();
 
   const levelString = getFullLevelString();
 
@@ -1142,6 +1190,41 @@ function setupControls() {
     });
   }
 
+  // Rhythm figure selector - pre-checked from the level's recommendation,
+  // becomes a manual override as soon as the user changes a checkbox
+  const figureCheckboxes = document.querySelectorAll<HTMLInputElement>('.figureCheckbox');
+  figureCheckboxes.forEach((checkbox) => {
+    checkbox.addEventListener('change', () => {
+      const selected = Array.from(figureCheckboxes)
+        .filter((cb) => cb.checked)
+        .map((cb) => parseFloat(cb.dataset.duration || '0'));
+
+      if (selected.length === 0) {
+        // Nothing checked - fall back to the level's own recommendation
+        figuresOverrideActive = false;
+        setDurationsOverride(null);
+        syncFigureCheckboxesToLevel();
+      } else {
+        figuresOverrideActive = true;
+        setDurationsOverride(selected);
+      }
+
+      if (isPlaying) stop();
+      generateAndRender();
+    });
+  });
+
+  const resetFiguresBtn = document.getElementById('resetFiguresToRecommended');
+  if (resetFiguresBtn) {
+    resetFiguresBtn.addEventListener('click', () => {
+      figuresOverrideActive = false;
+      setDurationsOverride(null);
+      syncFigureCheckboxesToLevel();
+      if (isPlaying) stop();
+      generateAndRender();
+    });
+  }
+
   const showFingeringCheckbox = document.getElementById(
     'showFingering'
   ) as HTMLInputElement;
@@ -1452,21 +1535,18 @@ function scheduleMusic(countoffTotal: number) {
   }
 
   const totalBeats = countoffTotal + totalDuration;
-  const totalSubdivisions = Math.ceil(totalBeats * 4);
+  const totalWholeBeats = Math.ceil(totalBeats);
 
-  // Schedule all metronome clicks and countoff updates using bars:beats:sixteenths
-  // (safe for metronome since it's always on integer subdivisions)
-  for (let sub = 0; sub < totalSubdivisions; sub++) {
-    const beatNumber = Math.floor(sub / 4);
-    const subInBeat = sub % 4;
-    const time = `0:${beatNumber}:${subInBeat}`;
+  // Schedule one metronome click per beat (quarter note) and countoff updates
+  for (let beatNumber = 0; beatNumber < totalWholeBeats; beatNumber++) {
+    const time = `0:${beatNumber}:0`;
 
     const eventId = Tone.getTransport().schedule(() => {
-      playMetronomeClick(subInBeat);
+      playMetronomeClick();
 
       // Handle countoff display updates
       // Show 4, 3, 2, 1 on each beat (beatNumber 0, 1, 2, 3)
-      if (subInBeat === 0 && beatNumber < countoffTotal) {
+      if (beatNumber < countoffTotal) {
         const displayNumber = countoffTotal - beatNumber;
         updateCountoffDisplay(displayNumber);
         countoffBeats = beatNumber + 1;

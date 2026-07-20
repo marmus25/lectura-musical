@@ -10,7 +10,7 @@ Sight Reading Practice is a web app for learning to read piano sheet music. It g
 
 ```bash
 npm install          # Install dependencies
-npm run dev          # Start dev server (http://localhost:5173/sightreading/)
+npm run dev          # Start dev server (http://localhost:5173/lectura-musical/)
 npm test             # Run unit tests (Vitest)
 npx playwright test  # Run E2E tests
 npm run build        # Production build
@@ -57,11 +57,11 @@ The timing system uses the music generator as the single source of truth:
 
 ### Level System
 
-- **Levels 1-3**: C major whole notes (RH → LH → Both)
+- **Levels 1-3**: C major, note-by-note via landmark notes (RH → LH → Both). Middle C and Treble G/bass G are the two anchor notes; the rest of the 5-note hand position (D, F, then E) is filled in one note at a time by step from those anchors, using quarter/half-note rhythms from the very first sub-level — not whole notes as the entry rhythm. This mirrors MuseFlow's landmark-note + interval-reading method, adapted to this app's scale-degree-based, transposable curriculum.
 - **Levels 4-7**: C major rhythms (half notes, quarters, rests/3-4, dotted, wide intervals/ledger lines/chords/accidentals at 7d)
 - **Levels 8-10**: C major advanced rhythms (eighths, dotted eighths, sixteenths)
-- **Levels 11-20**: All 11 major keys following circle of fifths (G, F, D, Bb, A, Eb, E, Ab, B, Db)
-- **Levels 21-29**: Relative natural minors of the first 9 major keys above (Am, Em, Dm, Bm, Gm, F#m, Cm, C#m, Fm), also introducing 2/4 time
+- **Levels 11-20**: All 11 major keys following circle of fifths (G, F, D, Bb, A, Eb, E, Ab, B, Db). Each new key is introduced the same landmark-first way, compressed into sub-levels a/b: tonic + dominant (the two landmarks) first with quarter/half notes, then the rest of the scale filled in at sub-level c.
+- **Levels 21-29**: Relative natural minors of the first 9 major keys above (Am, Em, Dm, Bm, Gm, F#m, Cm, C#m, Fm), also introducing 2/4 time — same landmark-first key introduction as 11-20.
 - Each level has 4 sub-levels (a, b, c, d)
 - `handMode: 'right' | 'left' | 'both'` determines which staves have notes vs rests
 - `LEVEL_CAP` (29) and `MAJOR_KEY_LEVELS_END` (20) in `musicGenerator.ts` are the single source of truth for level bounds — always use them instead of hardcoding numbers

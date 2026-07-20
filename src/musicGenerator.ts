@@ -41,6 +41,26 @@ export function getKeyOverride(): string | null {
   return keyOverride;
 }
 
+// Rhythm figure override for practice - null/empty means use level default
+let durationsOverride: number[] | null = null;
+
+export function setDurationsOverride(durations: number[] | null): void {
+  durationsOverride = durations && durations.length > 0 ? durations : null;
+}
+
+export function getDurationsOverride(): number[] | null {
+  return durationsOverride;
+}
+
+/** Rhythm figures (in beats) the given level/sub-level uses by default. */
+export function getDefaultDurationsForLevel(level: number, subLevel: number): number[] {
+  const previousOverride = durationsOverride;
+  durationsOverride = null;
+  const defaults = getLevelConfig(level, subLevel).durations;
+  durationsOverride = previousOverride;
+  return defaults;
+}
+
 export interface GeneratedMusic {
   xml: string;
   timeSignature: { beats: number; beatType: number };
@@ -548,21 +568,21 @@ function getLessonDescription(level: number, subLevel: number): string {
 
   // C major foundation levels (1-7) with interleaved hands
   const cMajorDescriptions: Record<string, string> = {
-    // Level 1: Right hand whole notes
-    '1a': 'C and G — whole notes (RH)',
-    '1b': 'C, E, G triad — whole notes (RH)',
-    '1c': 'C through G — whole notes (RH)',
-    '1d': 'Stepwise — whole notes (RH)',
-    // Level 2: Left hand whole notes (bass clef intro)
-    '2a': 'C and G — whole notes (LH)',
-    '2b': 'C, E, G triad — whole notes (LH)',
-    '2c': 'C through G — whole notes (LH)',
-    '2d': 'Stepwise — whole notes (LH)',
-    // Level 3: Both hands whole notes
-    '3a': 'Simple coordination — whole notes',
-    '3b': 'Triad patterns — whole notes',
-    '3c': 'Stepwise — whole notes',
-    '3d': 'Full patterns — whole notes',
+    // Level 1: Right hand - landmark notes, one at a time
+    '1a': 'Middle C — landmark note (RH)',
+    '1b': 'Treble G — second landmark (RH)',
+    '1c': 'D and F — step from the landmarks (RH)',
+    '1d': 'E — filling the gap, full 5-note position (RH)',
+    // Level 2: Left hand - landmark notes, one at a time (bass clef intro)
+    '2a': 'Middle C — landmark note (LH)',
+    '2b': 'G — second landmark (LH)',
+    '2c': 'D and F — step from the landmarks (LH)',
+    '2d': 'E — filling the gap, full 5-note position (LH)',
+    // Level 3: Both hands, using the 5-note position from Levels 1-2
+    '3a': 'Both hands — simple coordination',
+    '3b': 'Both hands — triad patterns',
+    '3c': 'Both hands — stepwise, full 5-note range',
+    '3d': 'Both hands — full patterns, first chords',
     // Level 4: Half notes
     '4a': 'Half notes (RH)',
     '4b': 'Half notes (LH)',
@@ -607,8 +627,8 @@ function getLessonDescription(level: number, subLevel: number): string {
   // New key levels (11+) with interleaved hands
   const keyInfo = getKeyForLevel(level);
   const keyDescriptions = [
-    'whole notes (RH)',
-    'whole notes (LH)',
+    'landmark notes (RH)',
+    'landmark notes (LH)',
     'quarter notes (RH)',
     'both hands',
   ];
@@ -683,60 +703,68 @@ function getLevelConfig(level: number, subLevel: number): LevelConfig {
   // ========================================
 
   if (level === 1) {
-    // LEVEL 1: Whole notes - RIGHT HAND ONLY
-    config.durations = [4];
+    // LEVEL 1: Landmark notes, one at a time - RIGHT HAND ONLY
+    // Middle C and Treble G are the two anchor notes; the rest of the
+    // 5-note hand position is filled in by step from those anchors.
     config.restProbability = 0;
     config.maxInterval = 2;
     config.suggestedBpm = 30;
     config.handMode = 'right';
 
     switch (subLevel) {
-      case 0: // 1a: Just C and G - RH
+      case 0: // 1a: Middle C - the first landmark note - RH
+        config.noteRange = [1];
+        config.durations = [1, 2];
+        config.patterns = [[1], [1, 1], [1, 1, 1], [1, 1, 1, 1]];
+        break;
+      case 1: // 1b: + Treble G - the second landmark note - RH
         config.noteRange = [1, 5];
+        config.durations = [1, 2];
         config.patterns = [[1, 5], [5, 1], [1, 1, 5], [5, 5, 1]];
         break;
-      case 1: // 1b: Add E - RH
-        config.noteRange = [1, 3, 5];
-        config.patterns = [[1, 3, 5], [5, 3, 1], [1, 3], [3, 5]];
+      case 2: // 1c: + D and F - a step from each landmark - RH
+        config.noteRange = [1, 2, 4, 5];
+        config.durations = [1, 2];
+        config.patterns = [[1, 2, 1], [5, 4, 5], [1, 2, 4, 5], [5, 4, 2, 1]];
         break;
-      case 2: // 1c: C through G - RH
+      case 3: // 1d: + E - fills the gap, full 5-note position - RH
         config.noteRange = [1, 2, 3, 4, 5];
-        config.patterns = [[1, 2, 3], [3, 2, 1], [1, 2, 3, 4, 5]];
-        break;
-      case 3: // 1d: Stepwise - RH
-        config.noteRange = [1, 2, 3, 4, 5];
+        config.durations = [1, 2, 4];
         config.patterns = stepwisePatterns;
         break;
     }
   } else if (level === 2) {
-    // LEVEL 2: Whole notes - LEFT HAND ONLY (bass clef intro)
-    config.durations = [4];
+    // LEVEL 2: Landmark notes, one at a time - LEFT HAND ONLY (bass clef intro)
+    // Same note-by-note sequence as Level 1, mirrored for the left hand.
     config.restProbability = 0;
     config.maxInterval = 2;
     config.suggestedBpm = 30;
     config.handMode = 'left';
 
     switch (subLevel) {
-      case 0: // 2a: Just C and G - LH
+      case 0: // 2a: Middle C - the first landmark note - LH
+        config.noteRange = [1];
+        config.durations = [1, 2];
+        config.patterns = [[1], [1, 1], [1, 1, 1], [1, 1, 1, 1]];
+        break;
+      case 1: // 2b: + G - the second landmark note - LH
         config.noteRange = [1, 5];
+        config.durations = [1, 2];
         config.patterns = [[1, 5], [5, 1], [1, 1, 5], [5, 5, 1]];
         break;
-      case 1: // 2b: C, E, G - LH
-        config.noteRange = [1, 3, 5];
-        config.patterns = [[1, 3, 5], [5, 3, 1], [1, 3], [3, 5]];
+      case 2: // 2c: + D and F - a step from each landmark - LH
+        config.noteRange = [1, 2, 4, 5];
+        config.durations = [1, 2];
+        config.patterns = [[1, 2, 1], [5, 4, 5], [1, 2, 4, 5], [5, 4, 2, 1]];
         break;
-      case 2: // 2c: C through G - LH
+      case 3: // 2d: + E - fills the gap, full 5-note position - LH
         config.noteRange = [1, 2, 3, 4, 5];
-        config.patterns = [[1, 2, 3], [3, 2, 1], [1, 2, 3, 4, 5]];
-        break;
-      case 3: // 2d: Stepwise - LH
-        config.noteRange = [1, 2, 3, 4, 5];
+        config.durations = [1, 2, 4];
         config.patterns = stepwisePatterns;
         break;
     }
   } else if (level === 3) {
-    // LEVEL 3: Whole notes - BOTH HANDS
-    config.durations = [4];
+    // LEVEL 3: BOTH HANDS, using the 5-note position reached in Levels 1-2
     config.restProbability = 0;
     config.maxInterval = 2;
     config.suggestedBpm = 30;
@@ -745,15 +773,19 @@ function getLevelConfig(level: number, subLevel: number): LevelConfig {
 
     switch (subLevel) {
       case 0: // 3a: Simple coordination
+        config.durations = [1, 2];
         config.patterns = [[1, 5], [5, 1]];
         break;
       case 1: // 3b: Triads
+        config.durations = [1, 2];
         config.patterns = triadicPatterns.slice(0, 3);
         break;
       case 2: // 3c: Stepwise
+        config.durations = [1, 2, 4];
         config.patterns = stepwisePatterns.slice(0, 5);
         break;
       case 3: // 3d: Full patterns, first simple chords
+        config.durations = [1, 2, 4];
         config.patterns = [...stepwisePatterns, ...triadicPatterns];
         config.chordProbability = 0.15;
         config.chordTypes = 'intervals';
@@ -989,18 +1021,20 @@ function getLevelConfig(level: number, subLevel: number): LevelConfig {
 
     // Sub-level determines hand and rhythmic complexity
     switch (subLevel) {
-      case 0: // xa: Whole notes - RH (learn the key)
+      case 0: // xa: Landmark notes (tonic + dominant) - RH (learn the key)
         config.handMode = 'right';
-        config.durations = [4];
+        config.noteRange = [1, 5];
+        config.durations = [1, 2];
         config.restProbability = 0;
-        config.patterns = stepwisePatterns;
+        config.patterns = [[1, 5], [5, 1], [1, 1, 5], [5, 5, 1]];
         config.suggestedBpm = 35;
         break;
-      case 1: // xb: Whole notes - LH
+      case 1: // xb: Landmark notes (tonic + dominant) - LH
         config.handMode = 'left';
-        config.durations = [4];
+        config.noteRange = [1, 5];
+        config.durations = [1, 2];
         config.restProbability = 0;
-        config.patterns = stepwisePatterns;
+        config.patterns = [[1, 5], [5, 1], [1, 1, 5], [5, 5, 1]];
         config.suggestedBpm = 35;
         break;
       case 2: // xc: Half/quarter notes - RH
@@ -1037,6 +1071,11 @@ function getLevelConfig(level: number, subLevel: number): LevelConfig {
     if (level > MAJOR_KEY_LEVELS_END && subLevel >= 2) {
       config.timeSignature = { beats: 2, beatType: 4 };
     }
+  }
+
+  // Manual rhythm-figure override (from the practice figures selector), if set
+  if (durationsOverride && durationsOverride.length > 0) {
+    config.durations = durationsOverride;
   }
 
   return config;
@@ -1221,7 +1260,7 @@ function generateLeftHand(
   // In melodic mode, use config durations; in accompaniment mode, prefer longer notes
   const bassDurations = isMelodicMode
     ? config.durations
-    : progress.level <= 4 ? [beatsPerMeasure] : progress.level <= 6 ? [2, 1] : config.durations;
+    : progress.level === 4 ? [beatsPerMeasure] : progress.level <= 6 ? [2, 1] : config.durations;
 
   for (let m = 0; m < numMeasures; m++) {
     const notes: NoteData[] = [];

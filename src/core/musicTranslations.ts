@@ -34,18 +34,18 @@ const KEY_NAME_ES: Record<string, string> = {
 
 // The 40 C-major-foundation lesson descriptions (levels 1-10)
 const LESSON_DESCRIPTION_ES: Record<string, string> = {
-  'C and G — whole notes (RH)': 'Do y Sol — redondas (MD)',
-  'C, E, G triad — whole notes (RH)': 'Tríada Do, Mi, Sol — redondas (MD)',
-  'C through G — whole notes (RH)': 'De Do a Sol — redondas (MD)',
-  'Stepwise — whole notes (RH)': 'Por grados conjuntos — redondas (MD)',
-  'C and G — whole notes (LH)': 'Do y Sol — redondas (MI)',
-  'C, E, G triad — whole notes (LH)': 'Tríada Do, Mi, Sol — redondas (MI)',
-  'C through G — whole notes (LH)': 'De Do a Sol — redondas (MI)',
-  'Stepwise — whole notes (LH)': 'Por grados conjuntos — redondas (MI)',
-  'Simple coordination — whole notes': 'Coordinación simple — redondas',
-  'Triad patterns — whole notes': 'Patrones de tríadas — redondas',
-  'Stepwise — whole notes': 'Por grados conjuntos — redondas',
-  'Full patterns — whole notes': 'Patrones completos — redondas',
+  'Middle C — landmark note (RH)': 'Do central — nota de referencia (MD)',
+  'Treble G — second landmark (RH)': 'Sol — segunda nota de referencia (MD)',
+  'D and F — step from the landmarks (RH)': 'Re y Fa — un paso desde las notas de referencia (MD)',
+  'E — filling the gap, full 5-note position (RH)': 'Mi — se completa la posición de 5 notas (MD)',
+  'Middle C — landmark note (LH)': 'Do central — nota de referencia (MI)',
+  'G — second landmark (LH)': 'Sol — segunda nota de referencia (MI)',
+  'D and F — step from the landmarks (LH)': 'Re y Fa — un paso desde las notas de referencia (MI)',
+  'E — filling the gap, full 5-note position (LH)': 'Mi — se completa la posición de 5 notas (MI)',
+  'Both hands — simple coordination': 'Ambas manos — coordinación simple',
+  'Both hands — triad patterns': 'Ambas manos — patrones de tríadas',
+  'Both hands — stepwise, full 5-note range': 'Ambas manos — por grados conjuntos, rango completo de 5 notas',
+  'Both hands — full patterns, first chords': 'Ambas manos — patrones completos, primeros acordes',
   'Half notes (RH)': 'Blancas (MD)',
   'Half notes (LH)': 'Blancas (MI)',
   'Whole and half notes (RH)': 'Redondas y blancas (MD)',
@@ -79,8 +79,8 @@ const LESSON_DESCRIPTION_ES: Record<string, string> = {
 // The 4 reusable fragments used in the "{key} — {fragment}" template for
 // levels 11+ (see getLessonDescription in musicGenerator.ts)
 const FRAGMENT_ES: Record<string, string> = {
-  'whole notes (RH)': 'redondas (MD)',
-  'whole notes (LH)': 'redondas (MI)',
+  'landmark notes (RH)': 'notas de referencia (MD)',
+  'landmark notes (LH)': 'notas de referencia (MI)',
   'quarter notes (RH)': 'negras (MD)',
   'both hands': 'ambas manos',
 };

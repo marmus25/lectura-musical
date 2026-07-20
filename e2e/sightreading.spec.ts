@@ -241,16 +241,16 @@ test.describe('Mobile Landscape', () => {
 });
 
 test.describe('Lesson Progression', () => {
-  test('should start with simple whole notes at level 1', async ({ page }) => {
+  test('should start with a single landmark note at level 1', async ({ page }) => {
     await page.goto('/');
     await page.waitForSelector('#notation svg', { timeout: 10000 });
 
-    // At level 1, we should only see whole notes
+    // At level 1a, we should only see Middle C (quarter/half notes, one note range)
     // Check the notation for note types
     const notes = page.locator('#notation svg .note');
     const count = await notes.count();
     expect(count).toBeGreaterThan(0);
-    expect(count).toBeLessThanOrEqual(16); // With whole notes, should have fewer notes
+    expect(count).toBeLessThanOrEqual(16); // Quarter/half notes over 4 measures, RH only
   });
 
   test('level progression should be gradual', async ({ page }) => {
@@ -549,7 +549,7 @@ test.describe('Audio/Visual Alignment', () => {
       }
     });
 
-    // Stay in level mode (default) - level 1 has whole notes
+    // Stay in level mode (default) - level 1a has a single landmark note
     // Set fast BPM for quick test
     await page.locator('#bpm').fill('180');
     await page.waitForTimeout(100);
