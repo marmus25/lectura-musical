@@ -166,6 +166,288 @@ body {
   display: none;
 }
 
+.profile-switcher-btn {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 12px;
+  padding: 2px var(--space-sm);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.profile-switcher-btn:hover {
+  color: var(--text);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+/* ============================================
+   PROFILE PICKER
+   ============================================ */
+.profile-picker {
+  position: relative;
+  min-width: 280px;
+  text-align: center;
+}
+
+.profile-close-btn {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+}
+
+.profile-close-btn[hidden] {
+  display: none;
+}
+
+.profile-picker-title {
+  font-size: 1.75rem;
+  animation: none;
+  text-shadow: none;
+  margin-bottom: var(--space-lg);
+}
+
+.profile-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-lg);
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.profile-item {
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 6px;
+  padding: var(--space-sm) var(--space-md);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.profile-item:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: var(--accent);
+}
+
+.profile-item.active {
+  border-color: var(--accent);
+  background: rgba(139, 115, 85, 0.15);
+  color: var(--accent-light);
+}
+
+.profile-add-row {
+  display: flex;
+  gap: var(--space-sm);
+}
+
+.profile-add-row input {
+  flex: 1;
+  padding: var(--space-sm);
+  background: var(--bg);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 4px;
+  color: var(--text);
+  font-size: 0.9rem;
+}
+
+.profile-add-row input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.profile-add-row button {
+  padding: var(--space-sm) var(--space-md);
+  background: var(--accent);
+  border: none;
+  border-radius: 4px;
+  color: white;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: background var(--transition-fast);
+}
+
+.profile-add-row button:hover {
+  background: var(--accent-light);
+}
+
+/* ============================================
+   LEARNING ANALYTICS
+   ============================================ */
+.analytics-panel {
+  position: relative;
+  width: min(90vw, 640px);
+  max-height: 80vh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+  text-align: left;
+  padding: var(--space-md);
+}
+
+.analytics-title {
+  font-size: 1.75rem;
+  animation: none;
+  text-shadow: none;
+  text-align: center;
+  margin-bottom: var(--space-lg);
+}
+
+.analytics-stats-row {
+  display: flex;
+  justify-content: space-around;
+  gap: var(--space-md);
+  margin-bottom: var(--space-xl);
+}
+
+.analytics-stat {
+  text-align: center;
+}
+
+.analytics-stat-value {
+  font-family: var(--font-serif);
+  font-size: 1.75rem;
+  color: var(--accent-light);
+}
+
+.analytics-stat-label {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.analytics-section {
+  margin-bottom: var(--space-xl);
+}
+
+.analytics-section h3 {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: var(--space-md);
+  font-weight: 500;
+}
+
+.analytics-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-lg);
+}
+
+/* Accuracy trend chart: single sequential hue (the app's existing
+   "correct" green), magnitude encoded as bar height only. */
+.accuracy-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 90px;
+  padding-bottom: var(--space-xs);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.accuracy-bar-wrap {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  height: 100%;
+}
+
+.accuracy-bar {
+  width: 100%;
+  min-height: 2px;
+  background: var(--correct);
+  border-radius: 2px 2px 0 0;
+  opacity: 0.85;
+  cursor: default;
+  transition: opacity var(--transition-fast);
+}
+
+.accuracy-bar:hover {
+  opacity: 1;
+}
+
+.accuracy-bar.empty {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.weak-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.weak-list-empty {
+  font-size: 0.8rem;
+  color: var(--text-subtle);
+  font-style: italic;
+}
+
+.weak-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  font-size: 0.75rem;
+}
+
+.weak-label {
+  flex: 0 0 auto;
+  max-width: 55%;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.weak-bar-track {
+  flex: 1;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.weak-bar {
+  height: 100%;
+  background: var(--correct);
+  border-radius: 3px;
+}
+
+.weak-pct {
+  flex: 0 0 auto;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-tooltip {
+  position: fixed;
+  z-index: 500;
+  background: var(--bg);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
+  padding: var(--space-xs) var(--space-sm);
+  font-size: 0.75rem;
+  color: var(--text);
+  pointer-events: none;
+  white-space: nowrap;
+  transform: translate(-50%, -120%);
+}
+
+.chart-tooltip[hidden] {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  .analytics-columns {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ============================================
    SCORE CONTAINER - The Sheet Music
    ============================================ */
@@ -192,6 +474,13 @@ body {
   justify-content: center;
   /* Fixed minimum height to prevent layout shifts */
   min-height: 250px;
+}
+
+/* Fullscreen: no browser chrome competing for space, so let the notation
+   grow much larger instead of staying capped at the windowed-mode size. */
+body.is-fullscreen #notation {
+  max-width: min(97vw, 2200px);
+  height: min(calc(100vh - 180px), 1400px);
 }
 
 #notation svg {

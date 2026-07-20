@@ -12,6 +12,7 @@
 
 import { generateFingering } from './fingeringEngine';
 import { buildMusicXML, type NoteIdMapping } from './music/xml/builder';
+import { namespacedKey } from './core/profiles';
 
 // Level range: 1-10 = C major, 11-20 = the other 10 major keys,
 // 21-29 = relative natural minors of the first 9 keys above.
@@ -71,7 +72,7 @@ const STORAGE_KEY = 'sightreading-progress';
 
 function loadProgress(): LevelProgress {
   try {
-    const saved = localStorage.getItem(STORAGE_KEY);
+    const saved = localStorage.getItem(namespacedKey(STORAGE_KEY));
     if (saved) {
       const parsed = JSON.parse(saved);
       // Validate and return saved progress
@@ -103,7 +104,7 @@ function loadProgress(): LevelProgress {
 
 function saveProgress(): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+    localStorage.setItem(namespacedKey(STORAGE_KEY), JSON.stringify(progress));
   } catch {
     // Ignore storage errors (e.g., private browsing)
   }

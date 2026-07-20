@@ -7,6 +7,7 @@ import {
   generateMusicXML,
   regenerateXMLFromNotes,
   getLevel,
+  getSubLevel,
   setLevel,
   setSubLevel,
   incrementLevel,
@@ -35,11 +36,27 @@ import {
   parseMidi,
   isMidiFile,
   ProgressivePracticeSession,
-  getStepTypeLabel,
-  getStepDescription,
+  type StepType,
 } from './upload';
 import { buildMusicXML, type NoteIdMapping } from './music/xml/builder';
 import { getSongById, type BuiltInSong } from './songs';
+import { t, getLanguage, setLanguage, applyTranslations, type Language } from './core/i18n';
+import { translateKeyName, translateLessonDescription } from './core/musicTranslations';
+import {
+  namespacedKey,
+  getCurrentProfileId,
+  setCurrentProfileId,
+  getProfiles,
+  createProfile,
+  getProfileById,
+} from './core/profiles';
+import {
+  recordRound,
+  getDailyAccuracyTrend,
+  getWeakestKeys,
+  getWeakestLevels,
+  getOverallStats,
+} from './core/analytics';
 
 // State
 let toolkit: VerovioToolkit;
@@ -98,6 +115,7 @@ let notesRequired = 0;     // Count of notes that need to be played
 
 // Current lesson info
 let currentLessonDescription = '';
+let currentKeyName = '';
 
 // Current piece notes for playback timing (source of truth)
 let currentRightHandNotes: NoteData[] = [];
@@ -139,6 +157,18 @@ function updateMobileMode() {
 }
 
 async function init() {
+  applyTranslations();
+  setupProfileUI();
+
+  // No profile selected yet (brand new device, no legacy data to migrate) -
+  // require picking or creating one before loading anything else, so
+  // progress is never silently written to an unnamespaced key.
+  if (!getCurrentProfileId()) {
+    showProfilePicker(true);
+    return;
+  }
+  updateProfileSwitcherLabel();
+
   // Initialize Verovio
   const VerovioModule = await createVerovioModule();
   toolkit = new VerovioToolkit(VerovioModule);
@@ -380,11 +410,13 @@ function generateAndRender() {
     rightHandNotes,
     leftHandNotes,
     noteIdMapping,
+    keyName,
   } = generateMusicXML();
 
   currentTimeSig = timeSignature;
   currentPieceXml = xml;
   currentLessonDescription = lessonDescription;
+  currentKeyName = keyName;
   currentRightHandNotes = rightHandNotes;
   currentLeftHandNotes = leftHandNotes;
   currentNoteIdMapping = noteIdMapping;
@@ -644,6 +676,24 @@ function buildTimingEvents() {
   }
 }
 
+/**
+ * Re-render all JS-driven (non-data-i18n) text after a language switch, so
+ * it takes effect immediately without a reload.
+ */
+function refreshDynamicTranslatedText() {
+  if (currentMode === 'practice' && practiceSession) {
+    updatePracticeDisplay();
+  } else {
+    updateLevelDisplay();
+  }
+  updateProfileSwitcherLabel();
+
+  const analyticsOverlay = document.getElementById('analyticsOverlay');
+  if (analyticsOverlay && !analyticsOverlay.hidden) {
+    renderAnalytics();
+  }
+}
+
 function updateLevelDisplay() {
   const levelDisplay = document.getElementById('levelDisplay');
   const levelIndicator = document.getElementById('levelIndicator');
@@ -652,7 +702,6 @@ function updateLevelDisplay() {
   const levelJump = document.getElementById('levelJump') as HTMLSelectElement;
 
   const levelString = getFullLevelString();
-  const levelText = `Level ${levelString}`;
 
   // Update the badge in the score header
   if (levelDisplay) {
@@ -661,7 +710,7 @@ function updateLevelDisplay() {
 
   // Update the control bar indicator
   if (levelIndicator) {
-    levelIndicator.textContent = levelText;
+    levelIndicator.textContent = t('controls.level', { level: levelString });
   }
 
   // Sync level jump selector
@@ -670,7 +719,7 @@ function updateLevelDisplay() {
   }
 
   if (lessonInfo) {
-    lessonInfo.textContent = currentLessonDescription;
+    lessonInfo.textContent = translateLessonDescription(currentLessonDescription);
   }
 
   if (progressInfo) {
@@ -680,16 +729,16 @@ function updateLevelDisplay() {
     // Show both note mastery and tempo mastery progress
     let progressText = '';
     if (remaining > 0) {
-      progressText = `${remaining} more to advance`;
+      progressText = t('controls.moreToAdvance', { n: remaining });
     }
 
     // Show tempo increase suggestion if mastered at current tempo
     if (shouldIncreaseTempo()) {
       progressText += progressText ? ' | ' : '';
-      progressText += 'Ready to increase tempo!';
+      progressText += t('controls.readyTempo');
     } else if (tempoMasteryRemaining > 0 && remaining === 0) {
       progressText += progressText ? ' | ' : '';
-      progressText += `${tempoMasteryRemaining} at tempo`;
+      progressText += t('controls.atTempo', { n: tempoMasteryRemaining });
     }
 
     progressInfo.textContent = progressText;
@@ -998,6 +1047,16 @@ function setupControls() {
     });
   }
 
+  const languageSelect = document.getElementById('languageSelect') as HTMLSelectElement;
+  if (languageSelect) {
+    languageSelect.value = getLanguage();
+    languageSelect.addEventListener('change', () => {
+      setLanguage(languageSelect.value as Language);
+      applyTranslations();
+      refreshDynamicTranslatedText();
+    });
+  }
+
   // Master volume slider - controls Tone.js destination volume
   const masterVolumeSlider = document.getElementById(
     'masterVolume'
@@ -1102,6 +1161,9 @@ function setupControls() {
         'aria-label',
         isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'
       );
+      // Let the notation grow much larger in fullscreen, where there's no
+      // browser chrome competing for space.
+      document.body.classList.toggle('is-fullscreen', isFullscreen);
     });
   }
 
@@ -1471,7 +1533,7 @@ function onPieceComplete() {
         showCelebration();
         const progressInfo = document.getElementById('progressInfo');
         if (progressInfo) {
-          progressInfo.textContent = 'Complete! Use ← to review.';
+          progressInfo.textContent = t('celebration.completeReview');
         }
       }
     } else {
@@ -1491,6 +1553,18 @@ function onPieceComplete() {
     // brief accuracy readout so "never stop, never go back" comes with
     // honest feedback each time, not silence.
     showRoundAccuracy();
+
+    // Record this round for the learning-analytics history (accuracy
+    // trend, weakest keys/levels) - independent of level advancement.
+    const roundAccuracy = notesRequired > 0 ? Math.round((notesPlayed / notesRequired) * 100) : 100;
+    recordRound({
+      level: getLevel(),
+      subLevel: getSubLevel(),
+      keyName: currentKeyName,
+      lessonDescription: currentLessonDescription,
+      accuracy: roundAccuracy,
+      wrongCount: perfWrongCount,
+    });
 
     // Level mode: advance level if no mistakes
     if (!hadMistake) {
@@ -1901,7 +1975,7 @@ async function handleFileUpload(file: File) {
     }
 
     if (parsed.measures.length === 0) {
-      alert('No measures found in the uploaded file.');
+      alert(t('alert.noMeasures'));
       return;
     }
 
@@ -1935,7 +2009,7 @@ async function handleFileUpload(file: File) {
   } catch (error) {
     console.error('Error parsing file:', error);
     const fileTypes = isMidiFile(file.name) ? 'MIDI' : 'MusicXML or MXL';
-    alert(`Error parsing file. Please ensure it is a valid ${fileTypes} file.`);
+    alert(t('alert.parseError', { fileTypes }));
   }
 }
 
@@ -2016,7 +2090,7 @@ function enterPracticeMode() {
   const lessonInfo = document.getElementById('lessonInfo');
   if (levelDisplay) levelDisplay.style.display = 'none';
   if (progressInfo) progressInfo.style.display = 'none';
-  if (lessonInfo) lessonInfo.textContent = practiceSession.getKeySignature().name;
+  if (lessonInfo) lessonInfo.textContent = translateKeyName(practiceSession.getKeySignature().name);
 
   // Hide level controls in control bar
   const levelSection = document.querySelector('.control-section.level');
@@ -2044,7 +2118,7 @@ function exitPracticeMode() {
   // Restore header
   const scoreTitle = document.querySelector('.score-title h1');
   if (scoreTitle) {
-    scoreTitle.textContent = 'Sight Reading';
+    scoreTitle.textContent = t('app.title');
   }
 
   // Hide practice info bar
@@ -2072,10 +2146,27 @@ function exitPracticeMode() {
 /**
  * Update the practice mode display (step info, progress bar).
  */
+function translatedStepTypeLabel(type: StepType): string {
+  switch (type) {
+    case 'single':
+      return t('practice.learning');
+    case 'pair':
+      return t('practice.connecting');
+    case 'consolidate':
+      return t('practice.consolidating');
+  }
+}
+
+function translatedStepDescription(measures: number[]): string {
+  if (measures.length === 1) return t('practice.measure', { n: measures[0] });
+  return t('practice.measures', { a: measures[0], b: measures[measures.length - 1] });
+}
+
 function updatePracticeDisplay() {
   if (!practiceSession) return;
 
   const segment = practiceSession.getCurrentSegment();
+  const step = practiceSession.getCurrentStep();
   const progress = practiceSession.getProgress();
   const allSteps = practiceSession.getAllSteps();
   const currentIndex = practiceSession.getCurrentStepIndex();
@@ -2083,20 +2174,20 @@ function updatePracticeDisplay() {
   // Step type
   const stepTypeEl = document.getElementById('practiceStepType');
   if (stepTypeEl) {
-    stepTypeEl.textContent = getStepTypeLabel(segment.stepType);
+    stepTypeEl.textContent = translatedStepTypeLabel(step.type);
     stepTypeEl.className = `step-type step-type-${segment.stepType}`;
   }
 
   // Step description
   const stepDescEl = document.getElementById('practiceStepDesc');
   if (stepDescEl) {
-    stepDescEl.textContent = segment.description;
+    stepDescEl.textContent = translatedStepDescription(step.measures);
   }
 
   // Step number text
   const stepNumEl = document.getElementById('practiceStepNum');
   if (stepNumEl) {
-    stepNumEl.textContent = `Step ${progress.currentStep} of ${progress.totalSteps}`;
+    stepNumEl.textContent = t('practice.step', { n: progress.currentStep, total: progress.totalSteps });
   }
 
   // Calculate percentage based on step index (not mastery)
@@ -2120,7 +2211,10 @@ function updatePracticeDisplay() {
   const container = document.getElementById('practiceProgressContainer');
   if (container) {
     container.setAttribute('aria-valuenow', String(Math.round(stepPercent)));
-    container.setAttribute('aria-valuetext', `Step ${progress.currentStep} of ${progress.totalSteps}: ${segment.description}`);
+    container.setAttribute(
+      'aria-valuetext',
+      `${t('practice.step', { n: progress.currentStep, total: progress.totalSteps })}: ${translatedStepDescription(step.measures)}`
+    );
   }
 }
 
@@ -2161,9 +2255,9 @@ function setupProgressBarDrag() {
     const descEl = document.getElementById('progressPreviewDesc');
     const numEl = document.getElementById('progressPreviewNum');
 
-    if (stepTypeEl) stepTypeEl.textContent = getStepTypeLabel(step.type);
-    if (descEl) descEl.textContent = getStepDescription(step);
-    if (numEl) numEl.textContent = `Step ${stepIndex + 1} of ${allSteps.length}`;
+    if (stepTypeEl) stepTypeEl.textContent = translatedStepTypeLabel(step.type);
+    if (descEl) descEl.textContent = translatedStepDescription(step.measures);
+    if (numEl) numEl.textContent = t('practice.step', { n: stepIndex + 1, total: allSteps.length });
 
     // Position preview above the cursor
     const previewRect = preview.getBoundingClientRect();
@@ -2396,9 +2490,13 @@ function showPerformanceResults() {
   const accuracy = notesRequired > 0 ? Math.round((notesPlayed / notesRequired) * 100) : 100;
   const missed = Math.max(0, notesRequired - notesPlayed);
 
-  if (accuracyEl) accuracyEl.textContent = `${accuracy}% accuracy`;
+  if (accuracyEl) accuracyEl.textContent = `${accuracy}${t('performance.accuracySuffix')}`;
   if (detailEl) {
-    detailEl.textContent = `${notesPlayed} correct · ${perfWrongCount} wrong · ${missed} missed`;
+    detailEl.textContent = t('performance.detail', {
+      correct: notesPlayed,
+      wrong: perfWrongCount,
+      missed,
+    });
   }
 
   overlay.hidden = false;
@@ -2406,6 +2504,257 @@ function showPerformanceResults() {
 
 function hidePerformanceResults() {
   const overlay = document.getElementById('performanceResultsOverlay');
+  if (overlay) overlay.hidden = true;
+}
+
+// ============================================
+// LOCAL PROFILES (no login - just separates progress per person)
+// ============================================
+
+function renderProfileList() {
+  const list = document.getElementById('profileList');
+  if (!list) return;
+
+  list.innerHTML = '';
+  const currentId = getCurrentProfileId();
+
+  for (const profile of getProfiles()) {
+    const btn = document.createElement('button');
+    btn.className = 'profile-item' + (profile.id === currentId ? ' active' : '');
+    btn.textContent = profile.name;
+    btn.addEventListener('click', () => {
+      setCurrentProfileId(profile.id);
+      window.location.reload();
+    });
+    list.appendChild(btn);
+  }
+}
+
+/**
+ * Show the profile picker. `mandatory` hides the close button - used the
+ * very first time, before any profile exists, when there's nothing to
+ * fall back to yet.
+ */
+function showProfilePicker(mandatory: boolean) {
+  const overlay = document.getElementById('profileOverlay');
+  const closeBtn = document.getElementById('profileClose');
+  if (!overlay) return;
+
+  renderProfileList();
+  if (closeBtn) closeBtn.hidden = mandatory;
+  overlay.hidden = false;
+
+  const input = document.getElementById('newProfileName') as HTMLInputElement;
+  if (input) input.value = '';
+}
+
+function hideProfilePicker() {
+  const overlay = document.getElementById('profileOverlay');
+  if (overlay) overlay.hidden = true;
+}
+
+function addProfileFromInput() {
+  const input = document.getElementById('newProfileName') as HTMLInputElement;
+  const name = input?.value.trim();
+  if (!name) return;
+
+  const profile = createProfile(name);
+  setCurrentProfileId(profile.id);
+  window.location.reload();
+}
+
+function updateProfileSwitcherLabel() {
+  const btn = document.getElementById('profileSwitcherBtn');
+  if (!btn) return;
+  const profile = getProfileById(getCurrentProfileId() || '');
+  btn.textContent = profile?.name || t('profile.default');
+}
+
+/**
+ * Wire up profile picker controls. Runs unconditionally, independent of
+ * setupControls(), because the picker itself may need to work before the
+ * rest of the app has initialized (first run, no profile yet).
+ */
+function setupProfileUI() {
+  document.getElementById('profileSwitcherBtn')?.addEventListener('click', () => {
+    showProfilePicker(false);
+  });
+
+  document.getElementById('profileClose')?.addEventListener('click', () => {
+    hideProfilePicker();
+  });
+
+  document.getElementById('addProfileBtn')?.addEventListener('click', () => {
+    addProfileFromInput();
+  });
+
+  document.getElementById('newProfileName')?.addEventListener('keydown', (e) => {
+    if ((e as KeyboardEvent).key === 'Enter') {
+      addProfileFromInput();
+    }
+  });
+
+  document.getElementById('analyticsBtn')?.addEventListener('click', () => {
+    showAnalytics();
+  });
+
+  document.getElementById('analyticsClose')?.addEventListener('click', () => {
+    hideAnalytics();
+  });
+}
+
+// ============================================
+// LEARNING ANALYTICS UI
+// ============================================
+
+function showChartTooltip(text: string, event: MouseEvent) {
+  const tooltip = document.getElementById('chartTooltip');
+  if (!tooltip) return;
+  tooltip.textContent = text;
+  tooltip.style.left = `${event.clientX}px`;
+  tooltip.style.top = `${event.clientY}px`;
+  tooltip.hidden = false;
+}
+
+function moveChartTooltip(event: MouseEvent) {
+  const tooltip = document.getElementById('chartTooltip');
+  if (!tooltip || tooltip.hidden) return;
+  tooltip.style.left = `${event.clientX}px`;
+  tooltip.style.top = `${event.clientY}px`;
+}
+
+function hideChartTooltip() {
+  const tooltip = document.getElementById('chartTooltip');
+  if (tooltip) tooltip.hidden = true;
+}
+
+function attachBarTooltip(el: HTMLElement, text: string) {
+  el.addEventListener('mouseenter', (e) => showChartTooltip(text, e as MouseEvent));
+  el.addEventListener('mousemove', (e) => moveChartTooltip(e as MouseEvent));
+  el.addEventListener('mouseleave', hideChartTooltip);
+}
+
+function renderAccuracyChart() {
+  const container = document.getElementById('accuracyChart');
+  if (!container) return;
+  container.innerHTML = '';
+
+  const trend = getDailyAccuracyTrend(14);
+
+  for (const day of trend) {
+    const wrap = document.createElement('div');
+    wrap.className = 'accuracy-bar-wrap';
+
+    const bar = document.createElement('div');
+    bar.className = 'accuracy-bar' + (day.count === 0 ? ' empty' : '');
+    bar.style.height = day.count > 0 ? `${Math.max(4, day.accuracy)}%` : '2px';
+
+    const dateObj = new Date(day.date + 'T00:00:00');
+    const dayLabel = dateObj.toLocaleDateString(getLanguage(), {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+    });
+    const roundsWord = day.count === 1 ? t('analytics.round') : t('analytics.rounds');
+    const tooltipText =
+      day.count > 0
+        ? `${dayLabel}: ${day.accuracy}% (${day.count} ${roundsWord})`
+        : `${dayLabel}: ${t('analytics.noPractice')}`;
+    attachBarTooltip(bar, tooltipText);
+
+    wrap.appendChild(bar);
+    container.appendChild(wrap);
+  }
+}
+
+function renderWeakList(
+  containerId: string,
+  groups: ReturnType<typeof getWeakestKeys>,
+  translateLabel: (label: string) => string = (label) => label
+) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  container.innerHTML = '';
+
+  if (groups.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'weak-list-empty';
+    empty.textContent = t('analytics.notEnoughData');
+    container.appendChild(empty);
+    return;
+  }
+
+  for (const group of groups) {
+    const row = document.createElement('div');
+    row.className = 'weak-row';
+    const translatedLabel = translateLabel(group.label);
+
+    const label = document.createElement('span');
+    label.className = 'weak-label';
+    label.textContent = translatedLabel;
+    label.title = translatedLabel;
+
+    const track = document.createElement('div');
+    track.className = 'weak-bar-track';
+    const bar = document.createElement('div');
+    bar.className = 'weak-bar';
+    bar.style.width = `${group.avgAccuracy}%`;
+    track.appendChild(bar);
+    attachBarTooltip(
+      track,
+      `${translatedLabel}: ${group.avgAccuracy}% ${t('analytics.overRounds', { count: group.count })}`
+    );
+
+    const pct = document.createElement('span');
+    pct.className = 'weak-pct';
+    pct.textContent = `${group.avgAccuracy}%`;
+
+    row.appendChild(label);
+    row.appendChild(track);
+    row.appendChild(pct);
+    container.appendChild(row);
+  }
+}
+
+function renderAnalytics() {
+  const stats = getOverallStats();
+
+  const totalEl = document.getElementById('statTotalRounds');
+  const overallEl = document.getElementById('statOverallAccuracy');
+  const last7El = document.getElementById('statLast7Days');
+
+  if (totalEl) totalEl.textContent = String(stats.totalRounds);
+  if (overallEl) overallEl.textContent = stats.overallAccuracy !== null ? `${stats.overallAccuracy}%` : '—';
+  if (last7El) last7El.textContent = stats.last7DaysAccuracy !== null ? `${stats.last7DaysAccuracy}%` : '—';
+
+  renderAccuracyChart();
+  renderWeakList('weakestKeysList', getWeakestKeys(), translateKeyName);
+  renderWeakList('weakestLevelsList', getWeakestLevels(), translateWeakLevelLabel);
+}
+
+/**
+ * Weakest-level labels are "{levelKey} — {lessonDescription}" (e.g.
+ * "9c — Syncopated patterns (RH)") - the level key stays as-is, only the
+ * description part needs translating.
+ */
+function translateWeakLevelLabel(label: string): string {
+  const separator = ' — ';
+  const sepIndex = label.indexOf(separator);
+  if (sepIndex === -1) return label;
+  const levelKey = label.slice(0, sepIndex);
+  const description = label.slice(sepIndex + separator.length);
+  return `${levelKey}${separator}${translateLessonDescription(description)}`;
+}
+
+function showAnalytics() {
+  const overlay = document.getElementById('analyticsOverlay');
+  if (!overlay) return;
+  renderAnalytics();
+  overlay.hidden = false;
+}
+
+function hideAnalytics() {
+  const overlay = document.getElementById('analyticsOverlay');
   if (overlay) overlay.hidden = true;
 }
 
@@ -2421,8 +2770,9 @@ function showRoundAccuracy() {
   if (!badge) return;
 
   const accuracy = notesRequired > 0 ? Math.round((notesPlayed / notesRequired) * 100) : 100;
+  const missWord = perfWrongCount === 1 ? t('analytics.miss') : t('analytics.misses');
   badge.textContent = perfWrongCount > 0
-    ? `${accuracy}% · ${perfWrongCount} miss${perfWrongCount === 1 ? '' : 'es'}`
+    ? `${accuracy}% · ${perfWrongCount} ${missWord}`
     : `${accuracy}%`;
   badge.classList.toggle('miss', perfWrongCount > 0);
   badge.hidden = false;
@@ -2453,7 +2803,7 @@ interface PracticeStateData {
  */
 function savePracticeState() {
   if (!practiceSession || currentMode !== 'practice') {
-    localStorage.removeItem(PRACTICE_STATE_KEY);
+    localStorage.removeItem(namespacedKey(PRACTICE_STATE_KEY));
     return;
   }
 
@@ -2464,21 +2814,21 @@ function savePracticeState() {
     bpm: bpm,
   };
 
-  localStorage.setItem(PRACTICE_STATE_KEY, JSON.stringify(state));
+  localStorage.setItem(namespacedKey(PRACTICE_STATE_KEY), JSON.stringify(state));
 }
 
 /**
  * Save uploaded MusicXML content to localStorage.
  */
 function savePracticeMusic(xmlContent: string) {
-  localStorage.setItem(PRACTICE_MUSIC_KEY, xmlContent);
+  localStorage.setItem(namespacedKey(PRACTICE_MUSIC_KEY), xmlContent);
 }
 
 /**
  * Load saved practice state on startup.
  */
 async function loadPracticeState(): Promise<boolean> {
-  const stateJson = localStorage.getItem(PRACTICE_STATE_KEY);
+  const stateJson = localStorage.getItem(namespacedKey(PRACTICE_STATE_KEY));
   if (!stateJson) return false;
 
   try {
@@ -2497,7 +2847,7 @@ async function loadPracticeState(): Promise<boolean> {
       currentPracticeSongId = state.songId;
     } else if (state.type === 'upload') {
       // Load cached uploaded music
-      const cachedXml = localStorage.getItem(PRACTICE_MUSIC_KEY);
+      const cachedXml = localStorage.getItem(namespacedKey(PRACTICE_MUSIC_KEY));
       if (!cachedXml) return false;
 
       const parsed = parseMusicXML(cachedXml);
@@ -2525,7 +2875,7 @@ async function loadPracticeState(): Promise<boolean> {
     return true;
   } catch (e) {
     console.error('Error loading practice state:', e);
-    localStorage.removeItem(PRACTICE_STATE_KEY);
+    localStorage.removeItem(namespacedKey(PRACTICE_STATE_KEY));
     return false;
   }
 }
@@ -2534,8 +2884,8 @@ async function loadPracticeState(): Promise<boolean> {
  * Clear saved practice state.
  */
 function clearPracticeState() {
-  localStorage.removeItem(PRACTICE_STATE_KEY);
-  localStorage.removeItem(PRACTICE_MUSIC_KEY);
+  localStorage.removeItem(namespacedKey(PRACTICE_STATE_KEY));
+  localStorage.removeItem(namespacedKey(PRACTICE_MUSIC_KEY));
 }
 
 // Track current song ID for persistence
