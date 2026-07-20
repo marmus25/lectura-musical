@@ -760,21 +760,34 @@ function updatePracticeStatsDisplay() {
   }
 }
 
+function setMidiDebugStatus(text: string, isError = false) {
+  const debugEl = document.getElementById('midiDebugInfo');
+  if (!debugEl) return;
+  debugEl.textContent = text;
+  debugEl.classList.toggle('received', !isError);
+}
+
 function setupMIDI() {
   if (!navigator.requestMIDIAccess) {
-    console.log('Web MIDI not supported');
+    setMidiDebugStatus('Web MIDI not supported in this browser/WebView.', true);
     return;
   }
 
+  setMidiDebugStatus('Requesting MIDI access…');
+
   navigator.requestMIDIAccess().then(
     (midiAccess) => {
+      const count = Array.from(midiAccess.inputs.values()).length;
+      setMidiDebugStatus(`MIDI access granted. ${count} input(s) found.`);
       updateMidiDevices(midiAccess);
 
       midiAccess.onstatechange = () => {
+        const newCount = Array.from(midiAccess.inputs.values()).length;
+        setMidiDebugStatus(`Device list changed. ${newCount} input(s) found.`);
         updateMidiDevices(midiAccess);
       };
     },
-    (err) => console.log('MIDI access denied:', err)
+    (err) => setMidiDebugStatus(`MIDI access denied: ${err}`, true)
   );
 }
 
@@ -836,6 +849,18 @@ function midiNoteToName(noteNum: number): string {
 function handleMIDIMessage(event: MIDIMessageEvent) {
   const [status, noteNum, velocity] = event.data!;
   const command = status & 0xf0;
+
+  // Unconditional on-screen readout (no PC/console needed) - proves
+  // whether the raw MIDI message actually reaches the JS layer, and
+  // whether the app was in a state (isPlaying/isCountingOff) to act on it.
+  const debugEl = document.getElementById('midiDebugInfo');
+  if (debugEl) {
+    const commandLabel = command === 0x90 && velocity > 0 ? 'note-on' : command === 0x80 || velocity === 0 ? 'note-off' : `0x${command.toString(16)}`;
+    debugEl.textContent =
+      `Received: ${commandLabel} note=${noteNum} vel=${velocity} ` +
+      `(isPlaying=${isPlaying}, countingOff=${isCountingOff})`;
+    debugEl.classList.add('received');
+  }
 
   if (command === 0x90 && velocity > 0) {
     const noteName = midiNoteToName(noteNum);
@@ -1201,6 +1226,12 @@ function setupControls() {
     } else {
       localStorage.removeItem('midiDeviceId');
     }
+  });
+
+  // Manual re-enumeration - some WebViews don't reliably fire
+  // MIDIAccess.onstatechange when a device is plugged in after load.
+  document.getElementById('midiRefreshBtn')?.addEventListener('click', () => {
+    setupMIDI();
   });
 
   // File upload handlers (both in control bar and options panel)

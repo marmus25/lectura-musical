@@ -87,6 +87,7 @@ const translations: Record<Language, Record<string, string>> = {
     'options.returnToLevels': 'Return to Levels',
     'options.midiInput': 'MIDI Input',
     'options.noMidiDevice': 'No MIDI Device',
+    'options.refreshMidi': 'Refresh MIDI devices',
     'options.viewOnGithub': 'View on GitHub',
     'options.language': 'Language',
 
@@ -170,6 +171,7 @@ const translations: Record<Language, Record<string, string>> = {
     'options.returnToLevels': 'Volver a los Niveles',
     'options.midiInput': 'Entrada MIDI',
     'options.noMidiDevice': 'Sin dispositivo MIDI',
+    'options.refreshMidi': 'Actualizar dispositivos MIDI',
     'options.viewOnGithub': 'Ver en GitHub',
     'options.language': 'Idioma',
 

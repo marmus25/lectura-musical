@@ -10,7 +10,12 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+dist-capacitor
 *.local
+
+# Android build output (the android/ project itself is versioned)
+*.apk
+*.aab
 
 # Editor directories and files
 .vscode/*

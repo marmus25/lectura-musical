@@ -7,7 +7,7 @@
     <meta name="theme-color" content="#1a1a1a" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <link rel="icon" type="image/svg+xml" href="/sightreading/favicon.svg" />
+    <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Crimson+Pro:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -365,6 +365,8 @@
           <select id="midiInput" aria-label="Select MIDI input device">
             <option value="" data-i18n="options.noMidiDevice">No MIDI Device</option>
           </select>
+          <button id="midiRefreshBtn" class="midi-refresh-btn" data-i18n="options.refreshMidi">Refresh MIDI devices</button>
+          <div id="midiDebugInfo" class="midi-debug-info">No MIDI messages received yet</div>
         </div>
 
         <div class="options-footer">

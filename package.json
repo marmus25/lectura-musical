@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "homepage": "https://ftrain.github.io/sightreading",
+  "homepage": "https://marmus25.github.io/lectura-musical",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
@@ -13,9 +13,13 @@
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
-    "deploy": "npm run build && gh-pages -d dist"
+    "deploy": "npm run build && gh-pages -d dist --nojekyll",
+    "build:capacitor": "tsc && vite build --base=/ --outDir dist-capacitor"
   },
   "devDependencies": {
+    "@capacitor/android": "^8.4.2",
+    "@capacitor/cli": "^8.4.2",
+    "@capacitor/core": "^8.4.2",
     "@playwright/test": "^1.57.0",
     "@types/webmidi": "^2.1.0",
     "@vitest/coverage-v8": "^4.0.15",
